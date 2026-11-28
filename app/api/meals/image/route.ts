@@ -4,6 +4,7 @@ import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 import { withIdempotency } from "@/lib/http/idempotency";
 import { imageMealSchema } from "@/lib/validation/meal";
+import { validateImageBase64 } from "@/lib/validation/image";
 import { mealService } from "@/lib/services/meal.service";
 import { publishMealEvent } from "@/lib/realtime/publisher";
 
@@ -32,8 +33,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // ตรวจขนาดไฟล์จริงและ Magic Bytes ป้องกัน MIME spoofing และไฟล์ปลอมส่งเข้า Gemini
+    const imageCheck = validateImageBase64(validation.data.base64Data);
+    if (!imageCheck.ok) {
+      return NextResponse.json({ message: imageCheck.message }, { status: 400 });
+    }
+
     try {
-      const result = await mealService.createMealFromImage(userId, validation.data);
+      // ใช้ mimeType ที่ตรวจได้จาก Magic Bytes จริง แทนค่าที่ client ส่งมา
+      const result = await mealService.createMealFromImage(userId, {
+        ...validation.data,
+        mimeType: imageCheck.mimeType,
+      });
 
       await publishMealEvent({
         type: "meal.created",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BASE64_LENGTH } from "./image";
 
 export const mealSchema = z.object({
     mealText: z.string().min(1, "Please describe the food you ate"),
@@ -10,7 +11,10 @@ export const mealSchema = z.object({
 export type MealInput = z.infer<typeof mealSchema>;
 
 export const imageMealSchema = z.object({
-    base64Data: z.string().min(1, "Please provide an image"),
+    base64Data: z
+        .string()
+        .min(1, "Please provide an image")
+        .max(MAX_BASE64_LENGTH, "Image too large (max 5MB)"),
     mimeType: z.string().min(1, "Mime type is required"),
     mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format").optional(),
