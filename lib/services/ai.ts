@@ -2,6 +2,7 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { env } from "@/lib/env";
 import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
 import { withRetry } from "../resilience/retry";
+import { aiAnalysisSchema, type ValidatedAiAnalysis } from "@/lib/validation/ai";
 
 type FoodItem = {
   name: string;
@@ -24,6 +25,35 @@ export const aiBreaker = new CircuitBreaker({
   cooldownMs: 30_000, // เวลาที่วงจรจะเปิด (30 วินาที)
   halfOpenMaxCalls: 1, // จำนวนครั้งที่อนุญาตให้เรียกใช้งานในสถานะ half-open
 });
+
+/** ค่าสำรองที่ปลอดภัยเมื่อ AI ตอบโครงสร้างไม่ตรง Schema */
+const AI_FALLBACK: ValidatedAiAnalysis = {
+  foods: [],
+  estimatedCalories: 0,
+  estimatedProtein: 0,
+  note: "Unable to analyze food accurately",
+};
+
+/**
+ * แปลงและตรวจสอบผลลัพธ์ JSON จาก Gemini ด้วย Zod
+ * - ถ้าไม่ใช่ JSON → โยน AI_INVALID_RESPONSE
+ * - ถ้าโครงสร้างเพี้ยน / ค่าติดลบ / NaN → sanitize หรือคืน AI_FALLBACK
+ */
+export function parseAiResponse(rawText: string): ValidatedAiAnalysis {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error("AI_INVALID_RESPONSE");
+  }
+
+  const result = aiAnalysisSchema.safeParse(parsed);
+  if (!result.success) {
+    return AI_FALLBACK;
+  }
+
+  return result.data;
+}
 
 export async function analyzeFood(rawText: string) {
   // ตรวจสอบว่า Circuit Breaker อนุญาตให้เรียกใช้งาน AI หรือไม่
@@ -109,14 +139,7 @@ export async function analyzeFood(rawText: string) {
     throw error;
   }
 
-  let aiResponse: unknown;
-  try {
-    aiResponse = JSON.parse(result.response.text());
-  } catch {
-    throw new Error("AI_INVALID_RESPONSE");
-  }
-
-  return aiResponse as AiAnalysis;
+  return parseAiResponse(result.response.text());
 }
 
 export async function analyzeFoodImage(base64Data: string, mimeType: string) {
@@ -225,12 +248,5 @@ export async function analyzeFoodImage(base64Data: string, mimeType: string) {
     throw error;
   }
 
-  let aiResponse: unknown;
-  try {
-    aiResponse = JSON.parse(result.response.text());
-  } catch {
-    throw new Error("AI_INVALID_RESPONSE");
-  }
-
-  return aiResponse as AiAnalysis;
+  return parseAiResponse(result.response.text());
 }

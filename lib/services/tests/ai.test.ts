@@ -100,6 +100,41 @@ describe("analyzeFood", () => {
     );
   });
 
+  it("should sanitize negative or invalid numeric values from AI output", async () => {
+    // จำลองกรณี AI ตอบค่าติดลบหรือชนิดข้อมูลผิด
+    mockGenerateContent.mockResolvedValue({
+      response: {
+        text: () =>
+          JSON.stringify({
+            foods: [
+              {
+                name: "ข้าวต้ม",
+                amount: -2,
+                unit: "ชาม",
+                calories: -150,
+                protein: null,
+              },
+            ],
+            estimatedCalories: -150,
+            estimatedProtein: "invalid",
+            note: "test",
+          }),
+      },
+    });
+
+    const result = await analyzeFood("ข้าวต้ม");
+
+    expect(result.foods[0]).toEqual({
+      name: "ข้าวต้ม",
+      amount: 1,
+      unit: "ชาม",
+      calories: 0,
+      protein: 0,
+    });
+    expect(result.estimatedCalories).toBe(0);
+    expect(result.estimatedProtein).toBe(0);
+  });
+
   it("should propagate the original error when other errors occur", async () => {
     // จำลอง Generic Error เช่น 500 Internal Server Error หรือ Network Connection Failed
     const genericError = new Error("500 Internal Server Error");
