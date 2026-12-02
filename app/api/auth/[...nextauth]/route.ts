@@ -40,6 +40,8 @@ export const authOptions: NextAuthOptions = {
     secret: env.NEXTAUTH_SECRET,
     useSecureCookies,
     session: {
+        // JWT-based Session เก็บ Session เป็น JWT
+        // ใช้ NEXTAUTH_SECRET คำนวณร่วมกับ Payload ได้ Signature
         strategy: "jwt",
         maxAge: 60 * 60 * 24, // 24 ชั่วโมง
         updateAge: 60 * 60, // ต่ออายุของ session ทุก 1 ชั่วโมง ถ้ายังใช้งาน
@@ -185,6 +187,10 @@ export const authOptions: NextAuthOptions = {
     },
 
     callbacks: {
+        // jwt() — เพิ่มข้อมูลลงใน JWT
+        // user คือข้อมูล User ที่ได้หลังจาก Login สำเร็จ
+        // นำ user.id และ user.role ไปใส่ใน token
+        // Return token กลับไปให้ Auth.js จัดการ
         async jwt({ token, user }) {
             if (user) {
                 token.id = user.id as number;
@@ -193,6 +199,9 @@ export const authOptions: NextAuthOptions = {
 
             return token;
         },
+        // รับข้อมูลจาก JWT ผ่าน token
+        // นำ id และ role ไปเพิ่มใน session.user
+        // Return Session กลับไปให้ระบบ
         async session({ session, token }) {
             if (session.user) {
                 session.user.id = token.id;

@@ -209,7 +209,7 @@ describe("API Integration Tests", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mockAnalyzeFood).toHaveBeenCalledWith("Salmon rice bowl");
+    expect(mockAnalyzeFood).toHaveBeenCalledWith("Salmon rice bowl", { userId: 7, endpoint: "meals:text" });
     expect(mockQuotaCheck).toHaveBeenCalledWith(7, "FREE");
     expect(tx.meal.create).toHaveBeenCalledWith({
       data: { userId: 7, mealType: "LUNCH" },

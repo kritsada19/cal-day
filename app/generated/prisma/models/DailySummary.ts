@@ -226,7 +226,7 @@ export type DailySummaryGroupByOutputType = {
   _max: DailySummaryMaxAggregateOutputType | null
 }
 
-export type GetDailySummaryGroupByPayload<T extends DailySummaryGroupByArgs> = Prisma.PrismaPromise<
+type GetDailySummaryGroupByPayload<T extends DailySummaryGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<DailySummaryGroupByOutputType, T['by']> &
       {
@@ -1267,11 +1267,6 @@ export type DailySummaryFindManyArgs<ExtArgs extends runtime.Types.Extensions.In
    * Skip the first `n` DailySummaries.
    */
   skip?: number
-  /**
-   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-   * 
-   * Filter by unique combinations of DailySummaries.
-   */
   distinct?: Prisma.DailySummaryScalarFieldEnum | Prisma.DailySummaryScalarFieldEnum[]
 }
 

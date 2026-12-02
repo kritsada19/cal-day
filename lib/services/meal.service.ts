@@ -165,7 +165,7 @@ export class MealService {
     // 6) เมนูที่ไม่รู้จัก → ส่งให้ AI วิเคราะห์ (ส่งเฉพาะเมนูนั้น ไม่ส่งทั้งหมด)
     const aiAnalysis =
       unknownMenuItems.length > 0
-        ? await analyzeFood(unknownMenuItems.join(", "))
+        ? await analyzeFood(unknownMenuItems.join(", "), { userId, endpoint: "meals:text" })
         : null;
 
     // 7) เตรียมรายการอาหารที่จะบันทึก (ของเดิมใน DB + ของใหม่จาก AI)
@@ -333,7 +333,7 @@ export class MealService {
       );
     }
 
-    const aiAnalysis = await analyzeFoodImage(input.base64Data, input.mimeType);
+    const aiAnalysis = await analyzeFoodImage(input.base64Data, input.mimeType, { userId, endpoint: "meals-image" });
 
     const foodEntries: NewFoodEntry[] = (aiAnalysis.foods ?? []).map(
       (food) => ({

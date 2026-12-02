@@ -16,6 +16,7 @@ import {
   User,
   Users,
   Utensils,
+  Activity,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -235,6 +236,7 @@ export default function Navbar() {
     { label: t("dashboard"), href: "/admin/dashboard", active: pathname === "/admin/dashboard", icon: LayoutDashboard },
     { label: t("users"), href: "/admin/users", active: pathname === "/admin/users", icon: Users },
     { label: t("foods"), href: "/admin/foods", active: pathname === "/admin/foods", icon: Utensils },
+    { label: t("aiUsage"), href: "/admin/aiUsage", active: pathname === "/admin/aiUsage", icon: Activity },
   ];
 
   /* ───────────── Logged out: simple top header ───────────── */
@@ -408,7 +410,7 @@ export default function Navbar() {
         className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-lift lg:hidden"
       >
         {isAdmin ? (
-          <div className="grid grid-cols-4">
+          <div className="grid grid-cols-5">
             {[...navItemsForAdmin, profileItem].map((item) => (
               <TabLink key={item.label} item={item} />
             ))}

@@ -3,6 +3,12 @@ import { env } from "@/lib/env";
 import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
 import { withRetry } from "../resilience/retry";
 import { aiAnalysisSchema, type ValidatedAiAnalysis } from "@/lib/validation/ai";
+import { recordAiUsageLog } from "./ai-cost";
+
+export type AiCallContext = {
+  userId?: number;
+  endpoint?: string;
+};
 
 type FoodItem = {
   name: string;
@@ -25,6 +31,10 @@ export const aiBreaker = new CircuitBreaker({
   cooldownMs: 30_000, // เวลาที่วงจรจะเปิด (30 วินาที)
   halfOpenMaxCalls: 1, // จำนวนครั้งที่อนุญาตให้เรียกใช้งานในสถานะ half-open
 });
+
+/** Timeout ต่อ 1 รอบการเรียก Gemini API (ms) */
+const AI_TEXT_TIMEOUT_MS = 60_000;
+const AI_IMAGE_TIMEOUT_MS = 90_000;
 
 /** ค่าสำรองที่ปลอดภัยเมื่อ AI ตอบโครงสร้างไม่ตรง Schema */
 const AI_FALLBACK: ValidatedAiAnalysis = {
@@ -55,7 +65,7 @@ export function parseAiResponse(rawText: string): ValidatedAiAnalysis {
   return result.data;
 }
 
-export async function analyzeFood(rawText: string) {
+export async function analyzeFood(rawText: string, context?: AiCallContext) {
   // ตรวจสอบว่า Circuit Breaker อนุญาตให้เรียกใช้งาน AI หรือไม่
   if (!aiBreaker.canExecute()) {
     throw new Error("AI_PROVIDER_UNAVAILABLE");
@@ -129,20 +139,61 @@ export async function analyzeFood(rawText: string) {
 
   let result;
   try {
-    result = await withRetry(() => model.generateContent(prompt));
+    // สร้าง AbortSignal.timeout ใหม่ทุกรอบ retry เพื่อไม่ให้ timer หมดตั้งแต่อยู่ในรอบแรก
+    result = await withRetry(() =>
+      model.generateContent(prompt, {
+        signal: AbortSignal.timeout(AI_TEXT_TIMEOUT_MS),
+      }),
+    );
     aiBreaker.recordSuccess(); // บันทึกความสำเร็จของการเรียกใช้งาน AI
   } catch (error: unknown) {
     aiBreaker.recordFailure(); // บันทึกความล้มเหลวของการเรียกใช้งาน AI
-    if (error instanceof Error && error.message.includes("429")) {
-      throw new Error("AI_QUOTA_EXCEEDED");
+    const errorCode =
+      typeof error === "object" &&
+        error !== null &&
+        "name" in error &&
+        (error.name === "TimeoutError" || error.name === "AbortError")
+        ? "AI_TIMEOUT"
+        : error instanceof Error && error.message.includes("429")
+          ? "AI_QUOTA_EXCEEDED"
+          : "AI_ERROR";
+
+    if (context?.userId) {
+      recordAiUsageLog({
+        userId: context.userId,
+        endpoint: context.endpoint ?? "meals:text",
+        model: "gemini-3.6-flash",
+        success: false,
+        errorCode,
+      });
+    }
+
+    if (errorCode === "AI_TIMEOUT" || errorCode === "AI_QUOTA_EXCEEDED") {
+      throw new Error(errorCode);
     }
     throw error;
+  }
+
+  if (context?.userId) {
+    const usage = result.response.usageMetadata;
+    recordAiUsageLog({
+      userId: context.userId,
+      endpoint: context.endpoint ?? "meals:text",
+      model: "gemini-3.6-flash",
+      inputTokens: usage?.promptTokenCount ?? 0,
+      outputTokens: usage?.candidatesTokenCount ?? 0,
+      success: true,
+    });
   }
 
   return parseAiResponse(result.response.text());
 }
 
-export async function analyzeFoodImage(base64Data: string, mimeType: string) {
+export async function analyzeFoodImage(
+  base64Data: string,
+  mimeType: string,
+  context?: AiCallContext,
+) {
   // ตรวจสอบว่า Circuit Breaker อนุญาตให้เรียกใช้งาน AI หรือไม่
   if (!aiBreaker.canExecute()) {
     throw new Error("AI_PROVIDER_UNAVAILABLE");
@@ -233,19 +284,54 @@ export async function analyzeFoodImage(base64Data: string, mimeType: string) {
 
   let result;
   try {
-    result = await withRetry(() => model.generateContent([prompt, imagePart]));
+    // สร้าง AbortSignal.timeout ใหม่ทุกรอบ retry (รูปภาพให้เวลานานกว่า text เล็กน้อย)
+    result = await withRetry(() =>
+      model.generateContent([prompt, imagePart], {
+        signal: AbortSignal.timeout(AI_IMAGE_TIMEOUT_MS),
+      }),
+    );
     aiBreaker.recordSuccess();
   } catch (error: unknown) {
     // บันทึกความล้มเหลวของการเรียกใช้งาน AI
     aiBreaker.recordFailure();
 
-    if (error instanceof Error && error.message.includes("429")) {
-      // ถ้าวาง recordFailure() ตรงนี้
-      // ปัญหาคือ Error ที่ไม่ใช่ 429 จะไม่ถูกบันทึกด้วย recordFailure()
-      throw new Error("AI_QUOTA_EXCEEDED");
+    const errorCode =
+      typeof error === "object" &&
+        error !== null &&
+        "name" in error &&
+        (error.name === "TimeoutError" || error.name === "AbortError")
+        ? "AI_TIMEOUT"
+        : error instanceof Error && error.message.includes("429")
+          ? "AI_QUOTA_EXCEEDED"
+          : "AI_ERROR";
+
+    if (context?.userId) {
+      recordAiUsageLog({
+        userId: context.userId,
+        endpoint: context.endpoint ?? "meals:image",
+        model: "gemini-3.6-flash",
+        success: false,
+        errorCode,
+      });
+    }
+
+    if (errorCode === "AI_TIMEOUT" || errorCode === "AI_QUOTA_EXCEEDED") {
+      throw new Error(errorCode);
     }
 
     throw error;
+  }
+
+  if (context?.userId) {
+    const usage = result.response.usageMetadata;
+    recordAiUsageLog({
+      userId: context.userId,
+      endpoint: context.endpoint ?? "meals:image",
+      model: "gemini-3.6-flash",
+      inputTokens: usage?.promptTokenCount ?? 0,
+      outputTokens: usage?.candidatesTokenCount ?? 0,
+      success: true,
+    });
   }
 
   return parseAiResponse(result.response.text());

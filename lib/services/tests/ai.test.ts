@@ -135,6 +135,14 @@ describe("analyzeFood", () => {
     expect(result.estimatedProtein).toBe(0);
   });
 
+  it("should throw AI_TIMEOUT when Gemini request times out", async () => {
+    mockGenerateContent.mockRejectedValue(
+      new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+    );
+
+    await expect(analyzeFood("ข้าวมันไก่")).rejects.toThrow("AI_TIMEOUT");
+  });
+
   it("should propagate the original error when other errors occur", async () => {
     // จำลอง Generic Error เช่น 500 Internal Server Error หรือ Network Connection Failed
     const genericError = new Error("500 Internal Server Error");

@@ -89,7 +89,7 @@ export class FavoriteService {
 
     // 4) ให้ AI คำนวณคุณค่าทางโภชนาการใหม่
     const query = `${favorite.name} ${input.amount} ${input.unit}`;
-    const aiAnalysis = await analyzeFood(query);
+    const aiAnalysis = await analyzeFood(query, { userId, endpoint: "favorites:update" });
 
     const calories = aiAnalysis.estimatedCalories ?? 0;
     const protein = aiAnalysis.estimatedProtein ?? 0;
