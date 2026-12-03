@@ -69,7 +69,7 @@ describe("analyzeFood", () => {
     expect(result).toEqual(mockAiResponse);
     expect(GoogleGenerativeAI).toHaveBeenCalledWith("mock-google-api-key");
     expect(mockGetGenerativeModel).toHaveBeenCalledWith({
-      model: "gemini-3.6-flash",
+      model: "gemini-3.1-flash-lite",
       generationConfig: { responseMimeType: "application/json" },
     });
   });
