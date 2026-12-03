@@ -236,7 +236,7 @@ export type FavoriteMealGroupByOutputType = {
   _max: FavoriteMealMaxAggregateOutputType | null
 }
 
-export type GetFavoriteMealGroupByPayload<T extends FavoriteMealGroupByArgs> = Prisma.PrismaPromise<
+type GetFavoriteMealGroupByPayload<T extends FavoriteMealGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<FavoriteMealGroupByOutputType, T['by']> &
       {
@@ -1331,11 +1331,6 @@ export type FavoriteMealFindManyArgs<ExtArgs extends runtime.Types.Extensions.In
    * Skip the first `n` FavoriteMeals.
    */
   skip?: number
-  /**
-   * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-   * 
-   * Filter by unique combinations of FavoriteMeals.
-   */
   distinct?: Prisma.FavoriteMealScalarFieldEnum | Prisma.FavoriteMealScalarFieldEnum[]
 }
 

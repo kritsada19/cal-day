@@ -62,3 +62,8 @@ export type DailySummary = Prisma.DailySummaryModel
  * 
  */
 export type Subscription = Prisma.SubscriptionModel
+/**
+ * Model AiUsageLog
+ * 
+ */
+export type AiUsageLog = Prisma.AiUsageLogModel

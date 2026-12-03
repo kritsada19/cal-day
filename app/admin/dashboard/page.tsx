@@ -60,9 +60,10 @@ export default function AdminDashboardPage() {
         setError(null);
 
         try {
+            const tzOffset = new Date().getTimezoneOffset();
             const [aiRes, mealsRes] = await Promise.all([
-                axios.get<StatsData>("/api/admin/dashboard/aiUsage"),
-                axios.get<StatsData>("/api/admin/dashboard/meals")
+                axios.get<StatsData>(`/api/admin/dashboard/aiUsage?timezone=${tzOffset}`),
+                axios.get<StatsData>(`/api/admin/dashboard/meals?timezone=${tzOffset}`)
             ]);
 
             setAiUsage(aiRes.data);
@@ -229,7 +230,7 @@ export default function AdminDashboardPage() {
                     <span>{t("managementAccess")}</span>
                 </h2>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <Link
                         href="/admin/users"
                         className={`group flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft transition-colors duration-200 hover:border-primary ${focusRing}`}
@@ -257,6 +258,22 @@ export default function AdminDashboardPage() {
                             <div>
                                 <h3 className="text-base font-semibold text-ink">{t("foodsDatabase")}</h3>
                                 <p className="text-sm text-muted">{t("manageFoodEntries")}</p>
+                            </div>
+                        </div>
+                        <ArrowRight className="h-5 w-5 text-muted transition-all duration-200 group-hover:translate-x-1 group-hover:text-primary motion-reduce:transition-none" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+
+                    <Link
+                        href="/admin/aiUsage"
+                        className={`group flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft transition-colors duration-200 hover:border-primary ${focusRing}`}
+                    >
+                        <div className="flex items-center gap-4">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-tint text-primary transition-colors duration-200 group-hover:bg-highlight group-hover:text-ink">
+                                <Activity className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-ink">{t("aiCostAndUsage")}</h3>
+                                <p className="text-sm text-muted">{t("aiCostAndUsageDesc")}</p>
                             </div>
                         </div>
                         <ArrowRight className="h-5 w-5 text-muted transition-all duration-200 group-hover:translate-x-1 group-hover:text-primary motion-reduce:transition-none" strokeWidth={1.75} aria-hidden="true" />

@@ -42,6 +42,7 @@ model User {
   dailySummaries DailySummary[]
   subscription   Subscription?
   favoriteMeals  FavoriteMeal[]
+  aiUsageLogs    AiUsageLog[]
 }
 
 enum Role {
@@ -258,4 +259,23 @@ enum SubscriptionStatus {
   ACTIVE
   EXPIRED
   CANCELLED
+}
+
+
+// บันทึกการใช้งานและต้นทุน AI ต่อ 1 request (ทั้งสำเร็จและล้มเหลว)
+model AiUsageLog {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint     String
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  costUsd      Float    @default(0)
+  success      Boolean  @default(true)
+  errorCode    String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }

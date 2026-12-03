@@ -3,6 +3,12 @@ import prisma from "../lib/db/prisma";
 import { Role, Gender, ExerciseLevel, Goal, MealType, Plan, SubscriptionStatus } from "../app/generated/prisma/client";
 import bcrypt from "bcryptjs";
 import { logger } from "../lib/logger";
+import {
+  DEFAULT_TZ_OFFSET_MINUTES,
+  getLocalDateString,
+  getUtcDayRange,
+  shiftDateString,
+} from "../lib/date";
 
 
 async function main() {
@@ -79,21 +85,22 @@ async function main() {
     },
   });
 
-  // 7. ตัวช่วยจัดการเกี่ยวกับวันที่เพื่อสร้างข้อมูลมื้ออาหารย้อนหลัง
-  const now = new Date();
+  // 7. ตัวช่วยจัดการเกี่ยวกับวันที่เพื่อสร้างข้อมูลมื้ออาหารย้อนหลัง (อิงเวลาไทย UTC+7)
+  const todayStr = getLocalDateString(new Date(), DEFAULT_TZ_OFFSET_MINUTES);
 
   // ฟังก์ชันหาเวลาเริ่มต้นของวัน (00:00:00 UTC) สำหรับฟิลด์ date ใน DailySummary
   const getPastDateStart = (daysAgo: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - daysAgo);
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+    const targetStr = shiftDateString(todayStr, -daysAgo);
+    return getUtcDayRange(targetStr).startOfDay;
   };
 
-  // ฟังก์ชันหาเวลาเฉพาะสำหรับมื้ออาหาร (เช่น เช้า, กลางวัน, เย็น) ในอดีต
+  // ฟังก์ชันหาเวลาเฉพาะสำหรับมื้ออาหาร (เช่น เช้า, กลางวัน, เย็น) ในอดีตตามเวลาไทย
+  // แล้วแปลงกลับเป็น UTC เพื่อเก็บลง Meal.createdAt ให้ตรงกับวันที่ใน DailySummary
   const getPastDateWithTime = (daysAgo: number, hours: number, minutes: number) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - daysAgo);
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hours, minutes, 0, 0));
+    const targetStr = shiftDateString(todayStr, -daysAgo);
+    const [y, m, d] = targetStr.split("-").map(Number);
+    const offsetMs = DEFAULT_TZ_OFFSET_MINUTES * 60 * 1000;
+    return new Date(Date.UTC(y, m - 1, d, hours, minutes, 0, 0) + offsetMs);
   };
 
   // 8. ข้อมูลจำลองมื้ออาหารและรายการอาหารย้อนหลัง 3 วัน (2 วันก่อน, เมื่อวานนี้, วันนี้)

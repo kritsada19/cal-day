@@ -8,7 +8,11 @@ import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
 import { getCache, setCache, deleteUserCache } from "@/lib/cache";
 import { publishProfileUpdate } from "@/lib/realtime/publisher";
-import { getUtcDayRange } from "@/lib/date";
+import {
+  getLocalDateString,
+  getUtcDayRange,
+  parseTimezoneOffset,
+} from "@/lib/date";
 
 export async function GET(request: NextRequest) {
   const rateLimit = await checkRateLimitPolicy(request, "profile");
@@ -25,10 +29,12 @@ export async function GET(request: NextRequest) {
 
   const session = auth.session;
   const userId = Number(session.user.id);
+  const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
+  const todayStr = getLocalDateString(new Date(), tzOffset);
 
   try {
-
-    const cacheKey = `cache:user:${userId}:profile`;
+    // ใส่วันที่ท้องถิ่นไว้ใน cacheKey เพื่อไม่ให้ข้อมูลของเมื่อวานค้างหลังเที่ยงคืน
+    const cacheKey = `cache:user:${userId}:profile:${todayStr}`;
     const cachedData = await getCache(cacheKey);
 
     if (cachedData) {
@@ -76,14 +82,14 @@ export async function GET(request: NextRequest) {
 
     const aiQuota = await getUserAiQuota(userId, plan);
 
-    const { startOfDay, endOfDay } = getUtcDayRange();
+    const { startOfDay, endOfDay } = getUtcDayRange(todayStr);
 
     const dailySummary = await prisma.dailySummary.findFirst({
       where: {
         userId,
         date: {
           gte: startOfDay,
-          lt: endOfDay,
+          lte: endOfDay,
         },
       },
       select: {
@@ -132,7 +138,10 @@ export async function POST(request: Request) {
   const session = auth.session;
 
   const body = await request.json();
-  const { gender, age, weight, height, exerciseLevel, goal } = body;
+  const { gender, age, weight, height, exerciseLevel, goal, timezone } = body;
+  const tzOffset = parseTimezoneOffset(
+    timezone ?? new URL(request.url).searchParams.get("timezone"),
+  );
 
   if (!gender || !age || !weight || !height || !exerciseLevel || !goal) {
     return NextResponse.json(
@@ -186,15 +195,15 @@ export async function POST(request: Request) {
       });
 
     // sync target ใหม่เข้า DailySummary ของวันนี้ทันที (ถ้ามี)
-    // เพื่อให้ dashboard แสดง target ที่ถูกต้องโดยไม่ต้องรอมื้อถัดไป
-    const { startOfDay: todayStart, endOfDay: todayEnd } = getUtcDayRange();
+    // ใช้ tzOffset ของผู้ใช้ (ค่าเริ่มต้น UTC+7) เพื่อไม่ให้อัปเดตผิดวันเมื่อ server รันเป็น UTC
+    const { startOfDay: todayStart, endOfDay: todayEnd } = getUtcDayRange(undefined, tzOffset);
 
     await prisma.dailySummary.updateMany({
       where: {
         userId,
         date: {
           gte: todayStart,
-          lt: todayEnd,
+          lte: todayEnd,
         },
       },
       data: {

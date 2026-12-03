@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getMeals, POST as createMeal } from "@/app/api/meals/route";
 import { DELETE as deleteMeal } from "@/app/api/meals/[id]/route";
@@ -209,7 +209,7 @@ describe("API Integration Tests", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mockAnalyzeFood).toHaveBeenCalledWith("Salmon rice bowl");
+    expect(mockAnalyzeFood).toHaveBeenCalledWith("Salmon rice bowl", { userId: 7, endpoint: "meals:text" });
     expect(mockQuotaCheck).toHaveBeenCalledWith(7, "FREE");
     expect(tx.meal.create).toHaveBeenCalledWith({
       data: { userId: 7, mealType: "LUNCH" },
@@ -777,5 +777,183 @@ describe("API Integration Tests", () => {
     const response = await handleWebhook(request);
 
     expect(response.status).toBe(400);
+  });
+
+  describe("Timezone handling before 07:00 UTC+7", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("POST /api/meals without date logs to Bangkok local date instead of previous UTC date", async () => {
+      vi.useFakeTimers();
+      // 2026-12-03 06:30:00 +07:00 === 2026-12-02 23:30:00 UTC
+      vi.setSystemTime(new Date("2026-12-02T23:30:00.000Z"));
+
+      mockAnalyzeFood.mockResolvedValue({
+        foods: [{ name: "Porridge", amount: 1, unit: "bowl", calories: 250, protein: 10 }],
+        estimatedCalories: 250,
+        estimatedProtein: 10,
+        note: "Breakfast",
+      });
+      mockQuotaCheck.mockResolvedValue(undefined);
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 7,
+        subscription: { plan: "FREE" },
+      } as never);
+      mockPrisma.foodEntry.findMany.mockResolvedValue([]);
+
+      const tx = {
+        meal: { create: vi.fn().mockResolvedValue({ id: 44 }) },
+        foodEntry: { createMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
+        profile: { findUnique: vi.fn().mockResolvedValue({ targetCalories: 2000, targetProtein: 120 }) },
+        dailySummary: { upsert: vi.fn().mockResolvedValue({ id: 10 }) },
+      };
+      mockPrisma.$transaction.mockImplementation(async (callback) => callback(tx as never));
+
+      const response = await createMeal(
+        new NextRequest("http://localhost/api/meals", {
+          method: "POST",
+          body: JSON.stringify({
+            mealText: "Porridge",
+            mealType: "BREAKFAST",
+            timezone: -420,
+          }),
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(tx.dailySummary.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId_date: {
+              userId: 7,
+              date: new Date("2026-12-03T00:00:00.000Z"),
+            },
+          },
+          create: expect.objectContaining({
+            date: new Date("2026-12-03T00:00:00.000Z"),
+          }),
+        }),
+      );
+    });
+
+    it("GET /api/meals/daily queries exact UTC window for UTC+7 local day", async () => {
+      mockPrisma.meal.findMany.mockResolvedValue([]);
+
+      const response = await getDailyMeals(
+        new NextRequest("http://localhost/api/meals/daily?date=2026-12-03&timezone=-420"),
+      );
+
+      expect(response.status).toBe(200);
+      expect(mockPrisma.meal.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: 7,
+            createdAt: {
+              gte: new Date("2026-12-02T17:00:00.000Z"),
+              lte: new Date("2026-12-03T16:59:59.999Z"),
+            },
+          },
+        }),
+      );
+    });
+
+    it("DELETE /api/meals/:id rolls back the local Bangkok day summary for meals logged before 07:00", async () => {
+      mockPrisma.meal.findFirst.mockResolvedValue({
+        id: 21,
+        userId: 7,
+        mealType: "BREAKFAST",
+        // 2026-12-03 06:15 +07:00
+        createdAt: new Date("2026-12-02T23:15:00.000Z"),
+        foodEntries: [
+          { id: 1, mealId: 21, foodName: "Eggs", amount: 1, unit: "plate", calories: 200, protein: 14 },
+        ],
+      } as never);
+      mockPrisma.dailySummary.findFirst.mockResolvedValue({
+        id: 55,
+        userId: 7,
+        date: new Date("2026-12-03T00:00:00.000Z"),
+        totalCalories: 500,
+        totalProtein: 30,
+        targetCalories: 2000,
+        targetProtein: 120,
+      } as never);
+      const tx = {
+        dailySummary: { update: vi.fn().mockResolvedValue({}) },
+        meal: { delete: vi.fn().mockResolvedValue({}) },
+      };
+      mockPrisma.$transaction.mockImplementation(async (callback) => callback(tx as never));
+
+      const response = await deleteMeal(
+        new NextRequest("http://localhost/api/meals/21?timezone=-420", { method: "DELETE" }),
+        { params: Promise.resolve({ id: "21" }) },
+      );
+
+      expect(response.status).toBe(200);
+      expect(mockPrisma.dailySummary.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: 7,
+          date: {
+            gte: new Date("2026-12-03T00:00:00.000Z"),
+            lte: new Date("2026-12-03T23:59:59.999Z"),
+          },
+        },
+      });
+      expect(tx.dailySummary.update).toHaveBeenCalledWith({
+        where: { id: 55 },
+        data: { totalCalories: 300, totalProtein: 16 },
+      });
+    });
+
+    it("GET /api/analytics includes today's summary before 07:00 UTC+7", async () => {
+      vi.useFakeTimers();
+      // 2026-12-03 06:30:00 +07:00
+      vi.setSystemTime(new Date("2026-12-02T23:30:00.000Z"));
+
+      mockRequirePro.mockResolvedValue({
+        ok: true,
+        session: { user: { id: 7 } },
+      } as never);
+      mockPrisma.dailySummary.findMany.mockResolvedValue([
+        {
+          id: 1,
+          userId: 7,
+          date: new Date("2026-12-03T00:00:00.000Z"),
+          totalCalories: 450,
+          totalProtein: 25,
+          targetCalories: 2000,
+          targetProtein: 120,
+        },
+      ]);
+      mockPrisma.profile.findUnique.mockResolvedValue({
+        id: 1,
+        userId: 7,
+        targetCalories: 2000,
+        targetProtein: 120,
+      } as never);
+
+      const response = await getAnalytics(
+        new NextRequest("http://localhost/api/analytics?days=7&timezone=-420"),
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(mockPrisma.dailySummary.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: 7,
+            date: {
+              gte: new Date("2026-11-27T00:00:00.000Z"),
+              lte: new Date("2026-12-03T23:59:59.999Z"),
+            },
+          },
+        }),
+      );
+      expect(body.weeklyData[6]).toMatchObject({
+        date: "2026-12-03T00:00:00.000Z",
+        calories: 450,
+        protein: 25,
+      });
+    });
   });
 });

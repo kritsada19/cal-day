@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth/access";
 import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 import { mealService } from "@/lib/services/meal.service";
+import { parseTimezoneOffset } from "@/lib/date";
 
 /**
  * GET /api/meals/daily?date=2026-08-26 — ดึงมื้ออาหารทั้งหมดของวันนั้น
@@ -23,13 +24,13 @@ export async function GET(request: NextRequest) {
 
   const userId = Number(auth.session.user.id);
 
-  // 3) อ่านวันที่จาก URL (รูปแบบ YYYY-MM-DD) และ timezone offset (นาที)
+  // 3) อ่านวันที่จาก URL (รูปแบบ YYYY-MM-DD) และ timezone offset (นาที; ถ้าไม่ส่งใช้ค่าเริ่มต้น UTC+7)
   const date = request.nextUrl.searchParams.get("date");
-  const tzOffset = parseInt(request.nextUrl.searchParams.get("timezone") ?? "0", 10);
+  const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
 
   try {
     // 4) service ตรวจวันที่ + จัดการ cache + ดึงข้อมูลให้
-    const meals = await mealService.getDailyMeals(userId, date, isNaN(tzOffset) ? 0 : tzOffset);
+    const meals = await mealService.getDailyMeals(userId, date, tzOffset);
 
     return NextResponse.json({ meals }, { status: 200 });
   } catch (error) {
