@@ -1,9 +1,9 @@
 import prisma from "@/lib/db/prisma";
 import { logger } from "@/lib/logger";
 
-// ราคาต่อ 1M tokens (USD) สำหรับ Gemini Flash
-const INPUT_PRICE_PER_1M_USD = 0.075;
-const OUTPUT_PRICE_PER_1M_USD = 0.3;
+// ราคาต่อ 1M tokens (USD) สำหรับ gemini-3.1-flash-lite
+const INPUT_PRICE_PER_1M_USD = 0.25;
+const OUTPUT_PRICE_PER_1M_USD = 1.50;
 
 /**
  * คำนวณค่าใช้จ่าย AI (USD) จากจำนวน Input/Output tokens

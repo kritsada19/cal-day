@@ -5,6 +5,13 @@ import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
 import { getCache, setCache } from "@/lib/cache";
+import {
+  formatUtcDateString,
+  getLocalDateString,
+  getUtcDayRange,
+  parseTimezoneOffset,
+  shiftDateString,
+} from "@/lib/date";
 
 export async function GET(request: Request) {
   const rateLimit = await checkRateLimitPolicy(request, "analytics");
@@ -25,28 +32,31 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const days = parseInt(searchParams.get("days") || "7", 10);
   const locale = searchParams.get("locale") === "th" ? "th" : "en-US";
+  const tzOffset = parseTimezoneOffset(searchParams.get("timezone"));
+  const todayStr = getLocalDateString(new Date(), tzOffset);
 
   try {
     const userId = Number(session.user.id);
-    const cacheKey = `cache:user:${userId}:analytics:${days}:${locale}`;
+    // แยก cache ตามวันที่ท้องถิ่นเพื่อไม่ให้ค้างข้ามเที่ยงคืนของแต่ละ timezone
+    const cacheKey = `cache:user:${userId}:analytics:${days}:${locale}:${todayStr}`;
     const cached = await getCache(cacheKey);
     if (cached) {
       return NextResponse.json(cached);
     }
-    const now = new Date();
 
-    // Calculate start date
-    const startDate = new Date(now);
-    startDate.setDate(now.getDate() - days + 1);
-    startDate.setHours(0, 0, 0, 0);
+    // DailySummary.date เก็บเป็น UTC midnight (00:00:00.000Z) จึงต้อง query ด้วยช่วง UTC midnight
+    // ของ startDateStr ถึง todayStr (แทน lte: now ที่จะตัดข้อมูลวันนี้ทิ้งช่วงก่อน 07:00 น. UTC+7)
+    const startDateStr = shiftDateString(todayStr, -(days - 1));
+    const { startOfDay: startRange } = getUtcDayRange(startDateStr);
+    const { endOfDay: endRange } = getUtcDayRange(todayStr);
 
     // Fetch daily summaries
     const summaries = await prisma.dailySummary.findMany({
       where: {
         userId,
         date: {
-          gte: startDate,
-          lte: now,
+          gte: startRange,
+          lte: endRange,
         },
       },
       orderBy: {
@@ -72,17 +82,19 @@ export async function GET(request: Request) {
     const activeDays = [];
 
     for (let i = 0; i < days; i++) {
-      const currentDate = new Date(startDate);
-      currentDate.setDate(startDate.getDate() + i);
+      const dayStr = shiftDateString(startDateStr, i);
+      const [y, m, d] = dayStr.split("-").map(Number);
 
-      // Format day name using the active locale so Thai users see Thai weekday labels.
-      const dayName = currentDate.toLocaleDateString(locale, {
+      // ใช้วันเวลาเที่ยง UTC กับ timeZone: "UTC" เพื่อไม่ให้ชื่อวันเปลี่ยนตาม timezone ของ server
+      const displayDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      const dayName = displayDate.toLocaleDateString(locale, {
         weekday: "short",
+        timeZone: "UTC",
       });
 
-      // Find summary for this date
+      // เทียบวันที่ปฏิทินใน UTC โดยตรง เพราะ DailySummary.date ถูกเก็บเป็น UTC midnight
       const summaryForDate = summaries.find(
-        (s) => new Date(s.date).toDateString() === currentDate.toDateString(),
+        (s) => formatUtcDateString(new Date(s.date)) === dayStr,
       );
 
       const calories = summaryForDate?.totalCalories || 0;
@@ -92,7 +104,7 @@ export async function GET(request: Request) {
 
       weeklyData.push({
         day: dayName,
-        date: currentDate.toISOString(),
+        date: `${dayStr}T00:00:00.000Z`,
         calories,
         targetCal: dayTargetCal,
         protein,
@@ -111,7 +123,7 @@ export async function GET(request: Request) {
         currentStreak++;
       } else if (
         calories > 0 ||
-        currentDate.toDateString() !== now.toDateString()
+        dayStr !== todayStr
       ) {
         // Reset streak if missed a past day or logged over
         currentStreak = 0;

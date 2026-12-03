@@ -5,6 +5,7 @@ export const mealSchema = z.object({
     mealText: z.string().min(1, "Please describe the food you ate"),
     mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format").optional(),
+    timezone: z.number().int().min(-840).max(840).optional(),
     isFav: z.boolean().optional(),
 });
 
@@ -18,6 +19,7 @@ export const imageMealSchema = z.object({
     mimeType: z.string().min(1, "Mime type is required"),
     mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format").optional(),
+    timezone: z.number().int().min(-840).max(840).optional(),
     isFav: z.boolean().optional(),
 });
 
@@ -27,6 +29,7 @@ export const favoriteMealCreateSchema = z.object({
     favoriteId: z.number().int().positive(),
     mealType: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format").optional(),
+    timezone: z.number().int().min(-840).max(840).optional(),
 });
 
 export type FavoriteMealCreateInput = z.infer<typeof favoriteMealCreateSchema>;

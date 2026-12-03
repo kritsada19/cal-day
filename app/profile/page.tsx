@@ -72,9 +72,10 @@ export default function ProfilePage() {
 
   const fetchProfile = useCallback(async () => {
     try {
+      const tzOffset = new Date().getTimezoneOffset();
       const res = await deduplicateRequest(
-        "profile:fetch",
-        () => axios.get<ProfileApiResponse>("/api/profile")
+        `profile:fetch:${tzOffset}`,
+        () => axios.get<ProfileApiResponse>(`/api/profile?timezone=${tzOffset}`)
       );
 
       setProfileData(res.data);

@@ -96,10 +96,11 @@ export default function ProfileFormPage() {
     setIsSaving(true);
 
     try {
+      const tzOffset = new Date().getTimezoneOffset();
       const response = await fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, timezone: tzOffset }),
       });
 
       if (!response.ok) {

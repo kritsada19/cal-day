@@ -60,9 +60,10 @@ export default function AdminDashboardPage() {
         setError(null);
 
         try {
+            const tzOffset = new Date().getTimezoneOffset();
             const [aiRes, mealsRes] = await Promise.all([
-                axios.get<StatsData>("/api/admin/dashboard/aiUsage"),
-                axios.get<StatsData>("/api/admin/dashboard/meals")
+                axios.get<StatsData>(`/api/admin/dashboard/aiUsage?timezone=${tzOffset}`),
+                axios.get<StatsData>(`/api/admin/dashboard/meals?timezone=${tzOffset}`)
             ]);
 
             setAiUsage(aiRes.data);

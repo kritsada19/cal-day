@@ -68,12 +68,13 @@ export default function AnalyticsClient() {
 
     try {
       const days = timeRange === "7D" ? 7 : 30;
+      const tzOffset = new Date().getTimezoneOffset();
 
       const response = await deduplicateRequest(
-        `fetch-analytics:${userId}:${days}:${locale}`,
+        `fetch-analytics:${userId}:${days}:${locale}:${tzOffset}`,
         () =>
           axios.get<AnalyticsResponse>(
-            `/api/analytics?days=${days}&locale=${locale}`
+            `/api/analytics?days=${days}&locale=${locale}&timezone=${tzOffset}`
           )
       );
 

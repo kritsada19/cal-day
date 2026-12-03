@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth/access";
 import { errorResponse } from "@/lib/http/http";
 import { mealService } from "@/lib/services/meal.service";
 import { publishMealEvent } from "@/lib/realtime/publisher";
+import { parseTimezoneOffset } from "@/lib/date";
 /**
  * DELETE /api/meals/:id — ลบมื้ออาหาร 1 มื้อ
  * (การหักแคลอรีคืนจากสรุปรายวันอยู่ใน meal.service → meal.repository ที่เดียว
@@ -23,11 +24,11 @@ export async function DELETE(
 
   const session = auth.session;
   const userId = Number(session.user.id);
-  const tzOffset = parseInt(request.nextUrl.searchParams.get("timezone") ?? "0", 10);
+  const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
 
   try {
     // 2) service ตรวจว่าเป็นมื้อของผู้ใช้คนนี้จริง แล้วลบ + หักยอดออกจากสรุปรายวัน
-    await mealService.deleteMeal(mealId, userId, isNaN(tzOffset) ? 0 : tzOffset);
+    await mealService.deleteMeal(mealId, userId, tzOffset);
 
     // 3) ส่ง Event ไปให้ Browser ผ่าน Redis
     await publishMealEvent({

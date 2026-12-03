@@ -4,6 +4,12 @@ import prisma from "@/lib/db/prisma";
 import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
+import {
+  getLocalDateString,
+  getLocalDayUtcBounds,
+  parseTimezoneOffset,
+  shiftDateString,
+} from "@/lib/date";
 
 export async function GET(request: NextRequest) {
   const rateLimit = await checkRateLimitPolicy(request, "adminDashboard");
@@ -21,11 +27,14 @@ export async function GET(request: NextRequest) {
   const session = auth.session;
 
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // คำนวณจุดเริ่มต้นของวันนี้และย้อนหลัง 6 วันตาม timezone ของแอดมิน (ค่าเริ่มต้น UTC+7)
+    // เพื่อไม่ให้ขึ้นอยู่กับ timezone ของเครื่อง server
+    const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
+    const todayStr = getLocalDateString(new Date(), tzOffset);
+    const sevenDaysAgoStr = shiftDateString(todayStr, -6);
 
-    const sevenDaysAgo = new Date(today);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    const { startUtc: today } = getLocalDayUtcBounds(todayStr, tzOffset);
+    const { startUtc: sevenDaysAgo } = getLocalDayUtcBounds(sevenDaysAgoStr, tzOffset);
 
     const [todayCount, past7DaysCount, totalCount] = await Promise.all([
       prisma.meal.count({

@@ -145,8 +145,9 @@ export default function AdminAiUsagePage() {
         setLoading(true);
         setError(null);
         try {
+            const tzOffset = new Date().getTimezoneOffset();
             const res = await axios.get<LogsResponse & { costMonitoring: CostMonitoringData }>(
-                `/api/admin/aiUsage?page=${targetPage}&limit=20`,
+                `/api/admin/aiUsage?page=${targetPage}&limit=20&timezone=${tzOffset}`,
             );
             setMonitoring(res.data.costMonitoring);
             setLogsData({ logs: res.data.logs, pagination: res.data.pagination });
@@ -163,7 +164,10 @@ export default function AdminAiUsagePage() {
 
     useEffect(() => {
         if (status === "authenticated" && session?.user?.role === "ADMIN") {
-            void fetchData(page);
+            const fetch = async () => {
+                await fetchData(page);
+            }
+            fetch();
         }
     }, [status, session, page, fetchData]);
 
@@ -197,7 +201,7 @@ export default function AdminAiUsagePage() {
     const dailyItems = [...(monitoring?.dailyCosts ?? [])]
         .reverse()
         .map((d) => ({
-            label: new Date(d.day).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+            label: new Date(d.day).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }),
             costUsd: d.costUsd,
             requests: d.requests,
         }));
@@ -205,7 +209,7 @@ export default function AdminAiUsagePage() {
     const monthlyItems = [...(monitoring?.monthlyCosts ?? [])]
         .reverse()
         .map((m) => ({
-            label: new Date(m.month).toLocaleDateString(undefined, { year: "2-digit", month: "short" }),
+            label: new Date(m.month).toLocaleDateString(undefined, { year: "2-digit", month: "short", timeZone: "UTC" }),
             costUsd: m.costUsd,
             requests: m.requests,
         }));
@@ -362,8 +366,8 @@ export default function AdminAiUsagePage() {
                                                 <td className="py-2.5 pr-4">
                                                     <span
                                                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${log.success
-                                                                ? "bg-primary-tint text-primary"
-                                                                : "bg-danger/10 text-danger"
+                                                            ? "bg-primary-tint text-primary"
+                                                            : "bg-danger/10 text-danger"
                                                             }`}
                                                     >
                                                         {log.success ? t("success") : log.errorCode || t("failed")}

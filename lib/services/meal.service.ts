@@ -2,7 +2,12 @@ import { analyzeFood, analyzeFoodImage } from "./ai";
 import { checkAndComsumeAiQuota } from "./ai-quota";
 import { AppError } from "./errors";
 import { deleteUserCache, getCache, setCache } from "@/lib/cache";
-import { getUtcDayRange, getUtcMonthRange } from "@/lib/date";
+import {
+  DEFAULT_TZ_OFFSET_MINUTES,
+  getLocalDayUtcBounds,
+  getUtcDayRange,
+  getUtcMonthRange,
+} from "@/lib/date";
 import {
   favoriteRepository,
   type FavoriteRepository,
@@ -125,8 +130,10 @@ export class MealService {
       throw new AppError(400, "Invalid input");
     }
 
-    // 2) ช่วงเวลาของวันที่จะบันทึก (ถ้าไม่ส่งวันที่มา ถือว่าเป็น "วันนี้")
-    const { startOfDay, endOfDay } = getUtcDayRange(input.date ?? new Date());
+    // 2) ช่วงเวลาของวันที่จะบันทึก (ถ้าไม่ส่ง date มา ให้แปลงเวลาปัจจุบันตาม timezone ของผู้ใช้)
+    // เพื่อไม่ให้มื้อเช้าก่อน 07:00 น. (UTC+7) ถูกตีความเป็นวันก่อนหน้าในระบบ UTC
+    const tzOffset = input.timezone ?? DEFAULT_TZ_OFFSET_MINUTES;
+    const { startOfDay, endOfDay } = getUtcDayRange(input.date ?? new Date(), tzOffset);
 
     // 3) ผู้ใช้ต้องมีอยู่จริง และต้องรู้แพ็กเกจเพื่อคิดโควต้า AI
     const user = await this.userRepo.findUserById(userId);
@@ -229,6 +236,7 @@ export class MealService {
       favoriteId: number;
       mealType: MealType;
       date?: string;
+      timezone?: number;
     },
   ): Promise<{ mealId: number; totalCalories: number; totalProtein: number }> {
     // 1) ผู้ใช้ต้องมีอยู่จริง และต้องเป็นแผน PRO
@@ -265,9 +273,12 @@ export class MealService {
       throw new AppError(403, "Forbidden: You do not own this favorite meal");
     }
 
-    // 3) คำนวณช่วงวันที่จะบันทึก
+    // 3) คำนวณช่วงวันที่จะบันทึก (ส่ง input.date เป็น string ตรง ๆ ไม่ต้องห่อด้วย new Date)
+    // ถ้าไม่ส่ง date มา จะแปลงเวลาปัจจุบันตาม timezone (default UTC+7) ไม่ตกไปวันก่อนหน้า
+    const tzOffset = input.timezone ?? DEFAULT_TZ_OFFSET_MINUTES;
     const { startOfDay, endOfDay } = getUtcDayRange(
-      input.date ? new Date(input.date) : new Date(),
+      input.date ?? new Date(),
+      tzOffset,
     );
 
     const foodEntries: NewFoodEntry[] = [
@@ -307,8 +318,11 @@ export class MealService {
     userId: number,
     input: ImageMealInput,
   ): Promise<CreateMealResult> {
+    // ส่ง input.date เป็น string ตรง ๆ หรือใช้เวลาปัจจุบันตาม timezone (default UTC+7)
+    const tzOffset = input.timezone ?? DEFAULT_TZ_OFFSET_MINUTES;
     const { startOfDay, endOfDay } = getUtcDayRange(
-      input.date ? new Date(input.date) : new Date(),
+      input.date ?? new Date(),
+      tzOffset,
     );
 
     const user = await this.userRepo.findUserById(userId);
@@ -413,12 +427,12 @@ export class MealService {
    * ดึงมื้ออาหารของผู้ใช้ 1 วัน (รับวันที่รูปแบบ YYYY-MM-DD และ offset ของ client เป็นนาที)
    *
    * tzOffsetMinutes = ผลลัพธ์ของ new Date().getTimezoneOffset() บน browser
-   * (UTC+7 จะได้ -420 เพราะ getTimezoneOffset คืนค่าเป็นลบ)
+   * (UTC+7 จะได้ -420 เพราะ getTimezoneOffset คืนค่าเป็นลบ; ถ้าไม่ส่งจะใช้ค่าเริ่มต้น UTC+7)
    */
   async getDailyMeals(
     userId: number,
     date: string | null,
-    tzOffsetMinutes: number = 0,
+    tzOffsetMinutes: number = DEFAULT_TZ_OFFSET_MINUTES,
   ): Promise<MealWithFoodEntries[]> {
     if (!date) {
       throw new AppError(400, "Date is required");
@@ -429,23 +443,10 @@ export class MealService {
       throw new AppError(400, "Invalid date format");
     }
 
-    // แปลง offset จาก "นาทีของ getTimezoneOffset()" (ลบ = UTC+) เป็น ms
-    // เพื่อบวกเข้าไปใน UTC midnight ของวันนั้น ให้ได้ช่วงเวลาที่ตรงกับ local day
-    const offsetMs = tzOffsetMinutes * 60 * 1000;
-
-    // targetDate ของ new Date("2026-11-03") = 2026-11-03T00:00:00.000Z (UTC midnight)
-    // ต้องการช่วงเวลาที่ใน DB จริงคือ 2026-11-02T17:00:00Z ถึง 2026-11-03T16:59:59.999Z (สำหรับ UTC+7)
-    const localMidnightUtc = new Date(targetDate.getTime() + offsetMs);
-    const year = localMidnightUtc.getUTCFullYear();
-    const month = localMidnightUtc.getUTCMonth();
-    const day = localMidnightUtc.getUTCDate();
-
-    const startOfDay = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
-    const endOfDay = new Date(Date.UTC(year, month, day, 23, 59, 59, 999));
-
-    // เลื่อน range กลับไป UTC โดยหัก offset ออก
-    const startUtc = new Date(startOfDay.getTime() - offsetMs);
-    const endUtc = new Date(endOfDay.getTime() - offsetMs);
+    // แปลงวันที่ที่เลือก (เช่น 2026-12-03) เป็นช่วงเวลา UTC จริงของวันนั้นใน timezone ผู้ใช้
+    // สำหรับ UTC+7 จะได้ 2026-12-02T17:00:00.000Z ถึง 2026-12-03T16:59:59.999Z
+    // (แก้บั๊กเดิมที่บวก offset ก่อนแล้วลบทีหลังจนช่วงวันเลื่อนไป 14:00 วันก่อน ถึง 13:59 วันนี้)
+    const { startUtc, endUtc } = getLocalDayUtcBounds(date, tzOffsetMinutes);
 
     const cacheKey = `cache:user:${userId}:meals:daily:${date}:tz:${tzOffsetMinutes}`;
 
@@ -470,7 +471,7 @@ export class MealService {
   async deleteMeal(
     mealId: number,
     userId: number,
-    tzOffsetMinutes: number = 0,
+    tzOffsetMinutes: number = DEFAULT_TZ_OFFSET_MINUTES,
   ): Promise<void> {
     const deletedMeal = await this.repository.deleteMeal(
       mealId,

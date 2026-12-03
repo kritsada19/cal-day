@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Heart, Flame, Dumbbell, UtensilsCrossed, ArrowLeft, Plus, Pencil, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { deduplicateRequest } from "@/lib/http/request-deduplication";
+import { getLocalDateString } from "@/lib/date";
 
 type FavoriteMeal = {
   id: number;
@@ -103,12 +104,14 @@ export default function FavoritesClient() {
     setIsAddingMeal(true);
     try {
       const now = new Date();
-      const localDateString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const tzOffset = now.getTimezoneOffset();
+      const localDateString = getLocalDateString(now, tzOffset);
 
       const res = await axios.post("/api/meals/favorites", {
         favoriteId: addModalMeal.id,
         mealType: addMealType,
         date: localDateString,
+        timezone: tzOffset,
       });
 
       if (res.status === 200 || res.status === 201) {

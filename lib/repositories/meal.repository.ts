@@ -1,5 +1,9 @@
 import prisma from "@/lib/db/prisma";
-import { getUtcDayRange } from "@/lib/date";
+import {
+  DEFAULT_TZ_OFFSET_MINUTES,
+  getLocalDateString,
+  getUtcDayRange,
+} from "@/lib/date";
 import type { MealType } from "@/app/generated/prisma/enums";
 import type {
   DailySummaryModel,
@@ -269,7 +273,7 @@ export class MealRepository {
   async deleteMeal(
     mealId: number,
     userId: number,
-    tzOffsetMinutes: number = 0,
+    tzOffsetMinutes: number = DEFAULT_TZ_OFFSET_MINUTES,
   ): Promise<MealWithFoodEntries | null> {
     // หาเฉพาะมื้อที่เป็นของผู้ใช้คนนี้ (กันคนอื่นลบมื้อของเรา)
     const meal = await prisma.meal.findFirst({
@@ -280,10 +284,8 @@ export class MealRepository {
     if (!meal) return null;
 
     // คำนวณวันตาม timezone ของผู้ใช้ (เช่น meal สร้างตอน 06:15 น. แต่เวลา UTC คือ 23:15 น. ของวันก่อน)
-    // tzOffsetMinutes เป็นลบสำหรับ UTC+ เช่น UTC+7 = -420
-    const offsetMs = tzOffsetMinutes * 60 * 1000;
-    const localTime = new Date(meal.createdAt.getTime() - offsetMs);
-    const localDateStr = `${localTime.getUTCFullYear()}-${String(localTime.getUTCMonth() + 1).padStart(2, "0")}-${String(localTime.getUTCDate()).padStart(2, "0")}`;
+    // ใช้ helper กลางเพื่อไม่ให้ตกไปหักยอด DailySummary ของวันก่อนหน้าเมื่อไม่ได้ส่ง timezone
+    const localDateStr = getLocalDateString(meal.createdAt, tzOffsetMinutes);
     const { startOfDay, endOfDay } = getUtcDayRange(localDateStr);
 
     const summary = await prisma.dailySummary.findFirst({
@@ -291,7 +293,7 @@ export class MealRepository {
         userId,
         date: {
           gte: startOfDay,
-          lt: endOfDay,
+          lte: endOfDay,
         },
       },
     });

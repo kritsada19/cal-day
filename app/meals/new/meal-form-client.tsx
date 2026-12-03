@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { deduplicateRequest } from "@/lib/http/request-deduplication";
+import { getLocalDateString } from "@/lib/date";
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -104,8 +105,9 @@ export default function MealFormClient() {
 
     try {
       const now = new Date();
-
-      const localDateString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const tzOffset = now.getTimezoneOffset();
+      // ส่งทั้ง date (YYYY-MM-DD ตามเวลาท้องถิ่น) และ timezone offset ไปให้ server
+      const localDateString = getLocalDateString(now, tzOffset);
 
       const idempotencyKey = crypto.randomUUID();
 
@@ -116,6 +118,7 @@ export default function MealFormClient() {
             mealType,
             mealText,
             date: localDateString,
+            timezone: tzOffset,
             isFav
           },
           { headers: { "Idempotency-Key": idempotencyKey } }
@@ -136,6 +139,7 @@ export default function MealFormClient() {
             base64Data,
             mimeType,
             date: localDateString,
+            timezone: tzOffset,
             isFav
           },
           { headers: { "Idempotency-Key": idempotencyKey } }

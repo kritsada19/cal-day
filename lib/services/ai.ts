@@ -10,21 +10,6 @@ export type AiCallContext = {
   endpoint?: string;
 };
 
-type FoodItem = {
-  name: string;
-  amount: number;
-  unit: string;
-  calories: number;
-  protein: number;
-};
-
-type AiAnalysis = {
-  foods: FoodItem[];
-  estimatedCalories: number;
-  estimatedProtein: number;
-  note: string;
-};
-
 export const aiBreaker = new CircuitBreaker({
   threshold: 5, // จำนวนครั้งที่ล้มเหลวก่อนที่จะเปิดวงจร
   windowMs: 30_000, // หน้าต่างเวลาในการนับความล้มเหลว (30 วินาที)
@@ -34,7 +19,7 @@ export const aiBreaker = new CircuitBreaker({
 
 /** Timeout ต่อ 1 รอบการเรียก Gemini API (ms) */
 const AI_TEXT_TIMEOUT_MS = 60_000;
-const AI_IMAGE_TIMEOUT_MS = 90_000;
+const AI_IMAGE_TIMEOUT_MS = 120_000;
 
 /** ค่าสำรองที่ปลอดภัยเมื่อ AI ตอบโครงสร้างไม่ตรง Schema */
 const AI_FALLBACK: ValidatedAiAnalysis = {
@@ -73,7 +58,7 @@ export async function analyzeFood(rawText: string, context?: AiCallContext) {
 
   const genAI = new GoogleGenerativeAI(env.GOOGLE_GENERATIVE_AI_API_KEY);
   const model = genAI.getGenerativeModel({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.1-flash-lite",
     generationConfig: { responseMimeType: "application/json" },
   });
 
@@ -201,7 +186,7 @@ export async function analyzeFoodImage(
 
   const genAI = new GoogleGenerativeAI(env.GOOGLE_GENERATIVE_AI_API_KEY);
   const model = genAI.getGenerativeModel({
-    model: "gemini-3.6-flash",
+    model: "gemini-3.1-flash-lite",
     generationConfig: { responseMimeType: "application/json" },
   });
 

@@ -4,6 +4,13 @@ import prisma from "@/lib/db/prisma";
 import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
+import {
+  formatUtcDateString,
+  getLocalDateString,
+  getLocalDayUtcBounds,
+  parseTimezoneOffset,
+  shiftDateString,
+} from "@/lib/date";
 
 const MAX_LIMIT = 100;
 
@@ -35,11 +42,16 @@ export async function GET(request: NextRequest) {
   const skip = (page - 1) * limit;
 
   try {
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now);
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const twelveMonthsAgo = new Date(now);
-    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+    // ใช้ timezone ของแอดมิน (ค่าเริ่มต้น UTC+7) ทั้งช่วงเวลาค้นหาและการจัดกลุ่มรายวัน/รายเดือน
+    // เพื่อไม่ให้การใช้งาน AI ช่วง 00:00 - 06:59 น. ถูกนับรวมไปอยู่กับวันก่อนหน้าแบบ UTC
+    const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
+    const todayStr = getLocalDateString(new Date(), tzOffset);
+    const thirtyDaysAgoStr = shiftDateString(todayStr, -30);
+    const [ty, tm, td] = todayStr.split("-").map(Number);
+    const twelveMonthsAgoStr = formatUtcDateString(new Date(Date.UTC(ty - 1, tm - 1, td)));
+
+    const { startUtc: thirtyDaysAgo } = getLocalDayUtcBounds(thirtyDaysAgoStr, tzOffset);
+    const { startUtc: twelveMonthsAgo } = getLocalDayUtcBounds(twelveMonthsAgoStr, tzOffset);
 
     const [
       logs,
@@ -103,14 +115,15 @@ export async function GET(request: NextRequest) {
     const monthlyMap = new Map<string, { month: string; costUsd: number; requests: number }>();
 
     for (const item of recentCostLogs) {
-      const monthKey = `${item.createdAt.getUTCFullYear()}-${String(item.createdAt.getUTCMonth() + 1).padStart(2, "0")}-01T00:00:00.000Z`;
+      const localDay = getLocalDateString(item.createdAt, tzOffset);
+      const monthKey = `${localDay.slice(0, 7)}-01T00:00:00.000Z`;
       const mEntry = monthlyMap.get(monthKey) ?? { month: monthKey, costUsd: 0, requests: 0 };
       mEntry.costUsd = Number((mEntry.costUsd + item.costUsd).toFixed(6));
       mEntry.requests += 1;
       monthlyMap.set(monthKey, mEntry);
 
       if (item.createdAt >= thirtyDaysAgo) {
-        const dayKey = `${item.createdAt.toISOString().slice(0, 10)}T00:00:00.000Z`;
+        const dayKey = `${localDay}T00:00:00.000Z`;
         const dEntry = dailyMap.get(dayKey) ?? { day: dayKey, costUsd: 0, requests: 0 };
         dEntry.costUsd = Number((dEntry.costUsd + item.costUsd).toFixed(6));
         dEntry.requests += 1;
