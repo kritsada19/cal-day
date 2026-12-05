@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSSE } from "../providers/SSEProvider";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
@@ -184,39 +185,9 @@ export default function Navbar() {
     fetchData();
   }, [fetchProfile, session, status]);
 
-  useEffect(() => {
-    if (status !== "authenticated") return;
-    if (!session?.user || session.user.role === "ADMIN") {
-      return;
-    }
-
-    // สร้างการเชื่อมต่อ SSE จาก Browser → Server
-    const eventSource = new EventSource("/api/events");
-
-    // เมื่อ EventSource ได้รับ message จาก Server → ให้เรียกฟังก์ชันนี้
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-
-      if (String(data.userId) !== String(session?.user?.id)) {
-        return;
-      }
-
-      // ถ้าเป็นเหตุการณ์ที่เกี่ยวกับมื้ออาหาร → ให้โหลดข้อมูลโปรไฟล์ใหม่
-      if (data.type === "meal.created" || data.type === "meal.deleted" || data.type === "profile.updated") {
-        fetchProfile();
-      }
-    };
-
-    eventSource.onerror = () => {
-      console.error("SSE connection error");
-    };
-
-    // Clean up เมื่อ Component Unmount
-    // ไปเรียก cancel() ที่ app/api/events/route.ts
-    return () => {
-      eventSource.close();
-    };
-  }, [session?.user, fetchProfile, status]); // ต้องใส่ fetchProfile เป็น Dependency
+  useSSE("meal.created", fetchProfile);
+  useSSE("meal.deleted", fetchProfile);
+  useSSE("profile.updated", fetchProfile);
 
   if (!mounted) return null;
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useSSE } from "@/components/providers/SSEProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -31,7 +32,7 @@ const fieldClass = `w-full rounded-xl border border-secondary bg-surface px-4 py
 
 export default function FavoritesClient() {
   const router = useRouter();
-  const { data: session, status } = useSession();
+  const { status } = useSession();
   const t = useTranslations("favoriteMeals");
 
   const [favorites, setFavorites] = useState<FavoriteMeal[]>([]);
@@ -191,41 +192,10 @@ export default function FavoritesClient() {
     fetchData();
   }, [status, fetchFavorites]);
 
-  // จัดการ Real-time SSE
-  useEffect(() => {
-    if (status !== "authenticated") return;
-
-    const eventSource = new EventSource("/api/events");
-
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-
-        // กรองเฉพาะ event ของ user คนนี้
-        if (String(data.userId) !== String(session?.user?.id)) return;
-
-        // อัปเดตรายการเมื่อเกิด event เกี่ยวกับ favorites หรือ meal
-        if (
-          data.type === "favorite.updated" ||
-          data.type === "favorite.created" ||
-          data.type === "favorite.deleted" ||
-          data.type === "meal.created"
-        ) {
-          fetchFavorites();
-        }
-      } catch {
-        // ignore non-json messages (e.g. heartbeat)
-      }
-    };
-
-    eventSource.onerror = () => {
-      // Browser จะ auto reconnect
-    };
-
-    return () => {
-      eventSource.close();
-    };
-  }, [status, session?.user?.id, fetchFavorites]);
+  useSSE("favorite.updated", fetchFavorites);
+  useSSE("favorite.created", fetchFavorites);
+  useSSE("favorite.deleted", fetchFavorites);
+  useSSE("meal.created", fetchFavorites);
 
   if (status === "loading" || isLoading) {
     return (

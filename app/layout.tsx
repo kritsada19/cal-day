@@ -6,6 +6,7 @@ import SessionProvider from "@/components/providers/SessionProvider";
 import { getSession } from "@/lib/auth/session";
 import ThemeProvider from "@/components/providers/ThemeProvider";
 import ThemedToaster from "@/components/ui/ThemedToaster";
+import { SSEProvider } from "@/components/providers/SSEProvider";
 import { env } from "@/lib/env";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
@@ -63,12 +64,14 @@ export default async function RootLayout({
         <NextIntlClientProvider messages={messages}>
           <SessionProvider session={session}>
             <ThemeProvider>
-              <Navbar />
-              <main
-                className={`flex-1 flex flex-col ${session?.user ? "pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-64" : ""}`}
-              >
-                {children}
-              </main>
+              <SSEProvider>
+                <Navbar />
+                <main
+                  className={`flex-1 flex flex-col ${session?.user ? "pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-64" : ""}`}
+                >
+                  {children}
+                </main>
+              </SSEProvider>
               {/* ThemedToaster reads the resolved theme from next-themes and passes it to Sonner */}
               <ThemedToaster />
             </ThemeProvider>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSSE } from "../providers/SSEProvider";
 import axios from "axios";
 import { useSession } from "next-auth/react";
 import { useLocale, useTranslations } from "next-intl";
@@ -100,42 +101,9 @@ export default function MealCalendar() {
         fetchData();
     }, [status, fetchMonthlySummaries]);
 
-    useEffect(() => {
-        if (status !== "authenticated") {
-            return;
-        }
-
-        // สร้างการเชื่อมต่อ SSE จาก Browser → Server
-        // เมื่อสร้างแล้ว Browser จะเชื่อมต่อไปยัง URL ที่กำหนด และรอ Server ส่ง Event มา
-        const eventSource = new EventSource("/api/events");
-
-        // เมื่อ EventSource ได้รับ message จาก Server → ให้เรียกฟังก์ชันนี้
-        // event คือ ข้อมูลที่ Browser ได้รับจาก SSE
-        eventSource.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-
-            if (String(data.userId) !== String(session?.user?.id)) {
-                return;
-            }
-
-            if (data.type === "meal.created" || data.type === "meal.deleted" || data.type === "profile.updated") {
-                fetchMonthlySummaries();
-            }
-        };
-
-        eventSource.addEventListener("heartbeat", (event) => {
-            console.log("Heartbeat received from server:", JSON.parse(event.data));
-        });
-
-        eventSource.onerror = () => {
-            console.error("SSE connection error");
-        };
-
-        return () => {
-            // ไปเรียก cancel() ที่ app/api/events/route.ts
-            eventSource.close();
-        };
-    }, [status, session?.user?.id, fetchMonthlySummaries]);
+    useSSE("meal.created", fetchMonthlySummaries);
+    useSSE("meal.deleted", fetchMonthlySummaries);
+    useSSE("profile.updated", fetchMonthlySummaries);
 
     // ฟังก์ชันย้อนกลับไป 1 เดือน
     const handlePrevMonth = () => {

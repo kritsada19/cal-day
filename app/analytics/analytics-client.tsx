@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSSE } from "@/components/providers/SSEProvider";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import axios from "axios";
@@ -96,43 +97,10 @@ export default function AnalyticsClient() {
     fetchData();
   }, [fetchAnalytics, status, session?.user?.id]);
 
-  // SSE — รับ Real-time event จาก Server
-  // แยก useEffect ออกจาก fetch เพื่อให้ lifecycle ชัดเจน:
-  // effect นี้จะ connect ครั้งเดียวตอน authenticated และ cleanup ตอน unmount
-  useEffect(() => {
-    if (status !== "authenticated") return;
-
-    // สร้างการเชื่อมต่อ SSE จาก Browser → Server
-    // เมื่อสร้างแล้ว Browser จะเชื่อมต่อไปยัง URL ที่กำหนด และรอ Server ส่ง Event มา
-    const eventSource = new EventSource("/api/events");
-
-    // เมื่อ EventSource ได้รับ message จาก Server → ให้เรียกฟังก์ชันนี้
-    // event คือ ข้อมูลที่ Browser ได้รับจาก SSE
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-
-      // กรองเฉพาะ event ของ user คนนี้เท่านั้น
-      if (String(data.userId) !== String(session?.user?.id)) return;
-
-      // ถ้ามีการเพิ่ม/ลบ Meal หรืออัปเดต Profile → โหลด analytics ใหม่
-      if (
-        data.type === "meal.created" ||
-        data.type === "meal.deleted" ||
-        data.type === "profile.updated"
-      ) {
-        fetchAnalytics();
-      }
-    };
-
-    eventSource.onerror = () => {
-      console.error("SSE connection error");
-    };
-
-    return () => {
-      // ปิด SSE connection → ไปเรียก cancel() ที่ app/api/events/route.ts
-      eventSource.close();
-    };
-  }, [status, session?.user?.id, fetchAnalytics]);
+  // ติดตาม Event เพื่อดึงข้อมูลใหม่
+  useSSE("meal.created", fetchAnalytics);
+  useSSE("meal.deleted", fetchAnalytics);
+  useSSE("profile.updated", fetchAnalytics);
 
   const loading = status === "loading" || (status === "authenticated" && fetching);
 
