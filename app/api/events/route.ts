@@ -1,50 +1,60 @@
 
-// ตัวกลางระหว่าง Redis กับ Browser
-
 import { subscribeEvents } from "@/lib/realtime/subscriber";
 import { requireAuth } from "@/lib/auth/access";
 
 export async function GET(request: Request) {
+    // ตรวจสอบ Authentication ก่อนเปิด SSE Connection
     const auth = await requireAuth();
 
+    // หาก User ไม่ผ่านการยืนยันตัวตน ให้คืน Response จากระบบ Auth
     if (!auth.ok) {
         return auth.response;
     }
 
     const session = auth.session;
 
-    // SSE ต้องส่งข้อมูลเป็น bytes ให้ ReadableStream 
+    // SSE ต้องส่งข้อมูลเป็น Bytes ให้ ReadableStream
+    // แปลงข้อความเป็น Bytes เพื่อส่งผ่าน Stream
     const encoder = new TextEncoder();
 
-    let unsubscribe: (() => Promise<void>) | undefined;
+    // เก็บฟังก์ชันยกเลิกการ Subscribe
+    let unsubscribe: (() => void) | undefined;
+
+    // เก็บ Interval สำหรับส่ง Heartbeat
     let heartbeatInterval:
         | ReturnType<typeof setInterval>
         | undefined;
 
-    // ตรวจสอบว่า Stream ปิดแล้วหรือยัง
+    // ระบุว่า Stream ปิดแล้วหรือยัง
     let isClosed = false;
 
-    // ป้องกัน cleanup ทำงานซ้ำ
+    // ป้องกัน Cleanup ทำงานซ้ำ
     let cleanupPromise: Promise<void> | undefined;
 
-    // สร้าง Stream
-    // สร้างช่องทางที่สามารถ ส่งข้อมูลไป Browser ทีละชุดในภายหลัง ได้
+    // สร้าง Stream สำหรับส่ง Event ไปยัง Browser
+    // ReadableStream คือช่องทางที่ Server ใช้ส่งข้อมูลต่อเนื่องไปยัง Browser
     const stream = new ReadableStream<Uint8Array>({
-        // start คือฟังก์ชันที่ทำงานตอน Stream เริ่มทำงาน
+        // start ทำงานเมื่อ Stream เริ่มต้น
         async start(controller) {
 
-            // Cleanup resource ทั้งหมดเมื่อ Client disconnect
+            // Cleanup Resource ทั้งหมดเมื่อ Client Disconnect
+            // ฟังก์ชันนี้ทำหน้าที่เก็บกวาดทรัพยากรเมื่อ Connection ปิด
             const cleanup = (): Promise<void> => {
+                // ระบุว่า Stream ปิดแล้ว เพื่อห้ามส่ง Event ต่อ
                 isClosed = true;
 
+                // หยุด Heartbeat เพื่อป้องกัน Memory Leak
                 if (heartbeatInterval !== undefined) {
                     clearInterval(heartbeatInterval);
                     heartbeatInterval = undefined;
                 }
 
+                // Cleanup ทำงานเพียงครั้งเดียว
                 if (!cleanupPromise) {
                     cleanupPromise = (async () => {
-                        await unsubscribe?.();
+                        // ลบ Callback ของ SSE client นี้ออกจาก Subscriber
+                        // ไม่ Disconnect Redis เพราะ Subscriber เป็นตัวกลางที่ใช้ร่วมกัน
+                        unsubscribe?.();
                         unsubscribe = undefined;
                     })();
                 }
@@ -52,75 +62,79 @@ export async function GET(request: Request) {
                 return cleanupPromise;
             };
 
-            // ส่งข้อมูลเข้า Stream เฉพาะเมื่อยังเปิดอยู่
+            // ส่งข้อมูลเข้า Stream เฉพาะเมื่อ Connection ยังเปิดอยู่
             const send = (data: string) => {
+                // หาก Stream ปิดหรือ Request ถูก Abort ให้หยุดส่ง
                 if (isClosed || request.signal.aborted) return;
 
                 try {
+                    // แปลง String เป็น Bytes แล้วส่งเข้า Browser
                     controller.enqueue(encoder.encode(data));
                 } catch {
-                    // Stream ปิดไปแล้ว จึงหยุดส่งข้อมูลและ cleanup
+                    // หากส่งข้อมูลไม่ได้ แสดงว่า Stream อาจปิดแล้ว
+                    // จึง Cleanup Resource
                     void cleanup();
                 }
             };
 
-            // ✅ ผูก cleanup กับ AbortSignal ของ request
-            // จะ fire ทันทีที่ connection ตัด ไม่ว่าจะด้วยสาเหตุอะไร
-            // (Browser crash, Network หลุด, Tab ปิด ฯลฯ)
-            request.signal.addEventListener("abort", () => {
-                void cleanup();
-            }, { once: true });
+            // ผูก Cleanup กับ AbortSignal
+            // เมื่อ Request ถูกยกเลิก ให้ Cleanup ทันที
+            request.signal.addEventListener(
+                "abort",
+                () => {
+                    void cleanup();
+                },
+                { once: true }
+            );
 
             try {
-                // ป้องกันกรณี Client disconnect ก่อนเริ่ม subscribe
+                // ป้องกันกรณี Client Disconnect ก่อนเริ่ม Subscribe
                 if (isClosed || request.signal.aborted) {
                     await cleanup();
                     return;
                 }
 
-                // subscribeEvents คือฟังก์ชันที่รับ callback function
-                unsubscribe = await subscribeEvents((event) => {
+                // ลงทะเบียน SSE client กับ Redis Subscriber กลาง
+                // ส่ง userId เพื่อให้ Subscriber เลือก Event ของ User นี้
+                unsubscribe = await subscribeEvents(
+                    String(session.user.id),
 
-                    // ถ้า connection ถูกตัดแล้ว ไม่ต้องทำอะไรต่อ
-                    if (isClosed || request.signal.aborted) return;
+                    // Callback ที่ส่่งไปให้ { subscribeEvents } from "@/lib/realtime/subscriber";
+                    (event) => {
+                        // หาก Connection ปิดแล้ว ไม่ต้องส่ง Event
+                        if (isClosed || request.signal.aborted) {
+                            return;
+                        }
 
-                    // ส่ง Event เฉพาะ User คนนั้น
-                    if (Number(event.userId) !== session.user.id) {
-                        return;
+                        // แปลง Event เป็น SSE Format
+                        const data = `data: ${JSON.stringify(event)}\n\n`;
+
+                        // ส่ง Event ไปยัง Browser
+                        send(data);
                     }
+                );
 
-                    // SSE ใช้ data: เพื่อบอกว่าเป็น event data
-                    const data = `data: ${JSON.stringify(event)}\n\n`;
-
-                    // ส่ง Event เข้า Stream
-                    send(data);
-                });
-
-                // ป้องกันกรณี Client disconnect ระหว่าง subscribeEvents()
+                // ป้องกันกรณี Client Disconnect ระหว่าง Subscribe
                 if (isClosed || request.signal.aborted) {
                     await cleanup();
                     return;
                 }
 
-                // heartbeat
+                // ส่ง Heartbeat ทุก 30 วินาที
+                // ช่วยรักษา Connection ไม่ให้ถูกปิดจาก Proxy บางประเภท
                 heartbeatInterval = setInterval(() => {
-                    // ส่งเป็น event ชนิด heartbeat
-                    const data = `event: heartbeat\ndata: {"time": "${new Date().toISOString()}"}\n\n`;
-
-                    // หรือส่งเป็นแค่ comment เปล่าๆ ของ SSE ก็ได้ (ช่วยลดภาระ client ไม่ต้องมารับ event)
-                    // const data = `: heartbeat\n\n`;
+                    // ส่ง SSE Comment เพื่อไม่ให้ Browser ประมวลผลเป็น Event
+                    const data = `: heartbeat\n\n`;
 
                     send(data);
-                }, 30000); // 30 วินาที
+                }, 30000);
 
-                // จัดการตอน Client กดปิดหน้าเว็บ (Disconnect)
-                // cleanup interval เมื่อ stream ถูกยกเลิก
-                // ป้องกัน memory leak
-                // จัดการผ่าน cleanup() ด้านบนแล้ว
             } catch (error) {
+                // หากเกิดข้อผิดพลาด ให้ Cleanup Resource
                 await cleanup();
 
                 try {
+                    // แจ้งข้อผิดพลาดให้ Stream
                     controller.error(error);
                 } catch {
                     // Stream อาจถูกปิดไปแล้ว
@@ -128,8 +142,9 @@ export async function GET(request: Request) {
             }
         },
 
-        // cancel() จะถูกเรียกตอน Browser ปิด connection อย่างถูกต้อง (graceful close)
+        // cancel ทำงานเมื่อ Stream ถูกยกเลิก
         async cancel() {
+            // Cleanup Resource ทั้งหมด
             isClosed = true;
 
             if (heartbeatInterval !== undefined) {
@@ -137,9 +152,11 @@ export async function GET(request: Request) {
                 heartbeatInterval = undefined;
             }
 
+            // ป้องกัน Cleanup ซ้ำ
             if (!cleanupPromise) {
                 cleanupPromise = (async () => {
-                    await unsubscribe?.();
+                    // ลบ Callback ของ Client นี้เท่านั้น
+                    unsubscribe?.();
                     unsubscribe = undefined;
                 })();
             }
@@ -148,14 +165,20 @@ export async function GET(request: Request) {
         },
     });
 
+    // คืน Stream ไปยัง Browser พร้อม SSE Headers
     return new Response(stream, {
         headers: {
-            // บอก Browser ว่าเป็น Stream Event
+            // ระบุว่า Response เป็น Server-Sent Events
             "Content-Type": "text/event-stream",
-            // ไม่ให้ Cache
+
+            // ป้องกันการ Cache ข้อมูล Event
             "Cache-Control": "no-cache, no-transform",
-            // ให้เชื่อมต่อค้างไว้
+
+            // ให้ Connection ทำงานต่อเนื่อง
             "Connection": "keep-alive",
+
+            // ป้องกัน Proxy บางประเภท Buffer ข้อมูล
+            "X-Accel-Buffering": "no",
         },
     });
 }
