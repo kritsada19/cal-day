@@ -175,7 +175,9 @@ export default function MealCalendar() {
         try {
             const tzOffset = new Date().getTimezoneOffset();
             await axios.delete(`/api/meals/${mealId}?timezone=${tzOffset}`);
-            fetchMonthlySummaries();
+            // อัปเดตรายการอาหารของวันที่เลือกใน state ทันทีเพื่อให้ UI ตอบสนองไว
+            // และไม่ต้องเรียก fetchMonthlySummaries() ซ้ำตรงนี้ เพราะ API DELETE ยิง SSE "meal.deleted"
+            // กลับมา trigger fetchMonthlySummaries ให้อัตโนมัติอยู่แล้ว (กันการยิง GET /api/meals ซ้ำ 2 รอบ)
             setDailyMeals((meals) => meals.filter((meal) => meal.id !== mealId));
         } catch (error) {
             logger.error({ err: error, mealId }, "Failed to delete meal");

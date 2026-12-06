@@ -50,24 +50,25 @@ export async function GET(request: Request) {
     const { startOfDay: startRange } = getUtcDayRange(startDateStr);
     const { endOfDay: endRange } = getUtcDayRange(todayStr);
 
-    // Fetch daily summaries
-    const summaries = await prisma.dailySummary.findMany({
-      where: {
-        userId,
-        date: {
-          gte: startRange,
-          lte: endRange,
+    // ยิง query summaries และ profile พร้อมกันด้วย Promise.all เพื่อลดเวลาการรอ DB แบบเรียงคิว
+    const [summaries, profile] = await Promise.all([
+      prisma.dailySummary.findMany({
+        where: {
+          userId,
+          date: {
+            gte: startRange,
+            lte: endRange,
+          },
         },
-      },
-      orderBy: {
-        date: "asc",
-      },
-    });
-
-    // We also need the user's profile to know their current targets if a day is missing
-    const profile = await prisma.profile.findUnique({
-      where: { userId },
-    });
+        orderBy: {
+          date: "asc",
+        },
+      }),
+      // ดึง profile เผื่อใช้ targetCalories/targetProtein เป็นค่าเริ่มต้นของวันที่ยังไม่มี summary
+      prisma.profile.findUnique({
+        where: { userId },
+      }),
+    ]);
 
     const targetCal = profile?.targetCalories || 2000;
     const targetPro = profile?.targetProtein || 100;
@@ -81,21 +82,27 @@ export async function GET(request: Request) {
     // Create an array of active days for streak calculation
     const activeDays = [];
 
+    // แปลง summaries เป็น Map เพื่อค้นหาแบบ O(1) แทนการ .find() และสร้าง Date ใหม่ซ้ำทุกรอบใน loop
+    const summaryMap = new Map(
+      summaries.map((s) => [formatUtcDateString(new Date(s.date)), s]),
+    );
+
+    // สร้าง Intl.DateTimeFormat ครั้งเดียวนอก loop เพื่อลดการสร้าง formatter ซ้ำและลดภาระ GC
+    const weekdayFormatter = new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      timeZone: "UTC",
+    });
+
     for (let i = 0; i < days; i++) {
       const dayStr = shiftDateString(startDateStr, i);
       const [y, m, d] = dayStr.split("-").map(Number);
 
       // ใช้วันเวลาเที่ยง UTC กับ timeZone: "UTC" เพื่อไม่ให้ชื่อวันเปลี่ยนตาม timezone ของ server
       const displayDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-      const dayName = displayDate.toLocaleDateString(locale, {
-        weekday: "short",
-        timeZone: "UTC",
-      });
+      const dayName = weekdayFormatter.format(displayDate);
 
-      // เทียบวันที่ปฏิทินใน UTC โดยตรง เพราะ DailySummary.date ถูกเก็บเป็น UTC midnight
-      const summaryForDate = summaries.find(
-        (s) => formatUtcDateString(new Date(s.date)) === dayStr,
-      );
+      // ดึงข้อมูลวันนั้นจาก Map โดยตรง (DailySummary.date เก็บเป็น UTC midnight)
+      const summaryForDate = summaryMap.get(dayStr);
 
       const calories = summaryForDate?.totalCalories || 0;
       const protein = summaryForDate?.totalProtein || 0;
