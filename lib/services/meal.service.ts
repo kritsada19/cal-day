@@ -73,12 +73,16 @@ export function matchKnownFoods(
   menuItems: string[],
   existingFoods: ExistingFood[],
 ): { matchedFoods: ExistingFood[]; unknownMenuItems: string[] } {
-  // เรียงชื่อที่ยาวกว่าขึ้นก่อน เพื่อไม่ให้ "ไข่" แย่ง match กับ "ไข่ต้ม"
-  const sortedFoods = [...existingFoods].sort(
-    (a, b) =>
-      normalizeFoodName(b.foodName).length -
-      normalizeFoodName(a.foodName).length,
-  );
+  // Precompute ชื่อที่ normalize แล้วครั้งเดียวก่อน sort และ loop
+  // เพื่อไม่ให้เรียก trim/toLowerCase/replace ซ้ำใน .sort() และใน nested loop O(menuItems × existingFoods)
+  const sortedFoods = existingFoods
+    .map((food) => ({
+      food,
+      normalizedName: normalizeFoodName(food.foodName),
+    }))
+    .filter((entry) => entry.normalizedName.length > 0)
+    // เรียงชื่อที่ยาวกว่าขึ้นก่อน เพื่อไม่ให้ "ไข่" แย่ง match กับ "ไข่ต้ม"
+    .sort((a, b) => b.normalizedName.length - a.normalizedName.length);
 
   const matchedFoods: ExistingFood[] = [];
   const unknownMenuItems: string[] = [];
@@ -86,12 +90,10 @@ export function matchKnownFoods(
   for (const menuItem of menuItems) {
     let remainingText = normalizeFoodName(menuItem);
 
-    for (const food of sortedFoods) {
-      const normalizedFoodName = normalizeFoodName(food.foodName);
-
-      if (remainingText.includes(normalizedFoodName)) {
+    for (const { food, normalizedName } of sortedFoods) {
+      if (remainingText.includes(normalizedName)) {
         matchedFoods.push(food);
-        remainingText = remainingText.replace(normalizedFoodName, "");
+        remainingText = remainingText.replace(normalizedName, "");
       }
     }
 
