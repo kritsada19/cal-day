@@ -99,7 +99,11 @@ export async function GET(request: NextRequest) {
 
   try {
     // 4) service เป็นคนตรวจค่าที่ส่งมา + จัดการ cache ให้
-    const summaries = await mealService.getMonthlySummaries(userId, year, month);
+    const summaries = await mealService.getMonthlySummaries(
+      userId,
+      year,
+      month,
+    );
 
     return NextResponse.json({ summaries }, { status: 200 });
   } catch (error) {
