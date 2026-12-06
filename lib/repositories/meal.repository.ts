@@ -1,4 +1,5 @@
 import prisma from "@/lib/db/prisma";
+import { getCache, setCache } from "@/lib/cache";
 import {
   DEFAULT_TZ_OFFSET_MINUTES,
   getLocalDateString,
@@ -68,9 +69,16 @@ const round1 = (value: number) => Number(value.toFixed(1));
 export class MealRepository {
   /**
    * ดึงอาหารทั้งหมดที่เคยบันทึกไว้ (ชื่อไม่ซ้ำ) เพื่อเอาไปเทียบกับเมนูที่ผู้ใช้พิมพ์
+   * ใช้ Redis cache 5 นาที เพื่อลดการยิง query กวาดตาราง FoodEntry ซ้ำทุกครั้งที่สร้างมื้ออาหาร
    */
   async findExistingFoods(): Promise<ExistingFood[]> {
-    return prisma.foodEntry.findMany({
+    const cacheKey = "cache:foods:existing";
+    const cached = await getCache(cacheKey);
+    if (cached) {
+      return cached as ExistingFood[];
+    }
+
+    const foods = await prisma.foodEntry.findMany({
       distinct: ["foodName"],
       select: {
         foodName: true,
@@ -80,6 +88,9 @@ export class MealRepository {
         protein: true,
       },
     });
+
+    await setCache(cacheKey, foods, 300);
+    return foods;
   }
 
   /**

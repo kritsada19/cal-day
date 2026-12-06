@@ -143,6 +143,7 @@ export function useSSE(type: string, callback: SSEListener) {
     // สมัครติดตาม Event
     useEffect(() => {
         return context.subscribe(type, (event) => {
+            // ส่ง Event ที่ได้รับไปยัง Callback เพื่อให้ Callback สามารถนำข้อมูล Event ไปใช้งานได้ หรือไม่ใช้ก็ได้
             callbackRef.current(event);
         });
     }, [context, type]);

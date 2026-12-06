@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useSSE } from "../providers/SSEProvider";
+import { useState, useEffect } from "react";
+import { useProfile } from "../providers/ProfileProvider";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 import { useSession, signOut } from "next-auth/react";
-import axios from "axios";
-import { deduplicateRequest } from "@/lib/http/request-deduplication";
 
 import {
   LayoutDashboard,
@@ -21,7 +19,6 @@ import {
   LogOut,
   type LucideIcon,
 } from "lucide-react";
-import { logger } from "@/lib/logger";
 import { setLocaleCookie } from "@/lib/i18n";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useTranslations } from "next-intl";
@@ -32,16 +29,6 @@ interface NavItem {
   active: boolean;
   icon: LucideIcon;
 }
-
-type ProfileApiResponse = {
-  subscription?: {
-    plan?: string | null;
-  } | null;
-  dailyProgress: {
-    calories: { consumed: number; target: number; percent: number };
-    protein: { consumed: number; target: number; percent: number };
-  };
-};
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -135,9 +122,10 @@ function LanguageSwitcher() {
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { data: session, status } = useSession();
+  const { data: session } = useSession();
   const t = useTranslations("navbar");
-  const [userData, setUserData] = useState<ProfileApiResponse | null>(null);
+  // ใช้ข้อมูลโปรไฟล์ร่วมจาก ProfileProvider แทนการยิง /api/profile และสมัคร SSE ซ้ำใน Navbar
+  const { profileData: userData } = useProfile();
 
   const consumed = userData?.dailyProgress.calories.consumed ?? 0;
   const target = userData?.dailyProgress.calories.target ?? 0;
@@ -151,43 +139,6 @@ export default function Navbar() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
-
-  const fetchProfile = useCallback(async () => {
-    const userId = session?.user?.id;
-
-    if (!userId) return;
-
-    try {
-      const response = await deduplicateRequest(
-        `fetch-profile:${userId}`,
-        () => axios.get<ProfileApiResponse>("/api/profile")
-      );
-
-      setUserData(response.data);
-    } catch (error) {
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
-        return;
-      }
-
-      logger.error({ err: error }, "Error fetching profile data");
-    }
-  }, [session?.user?.id]);
-
-  useEffect(() => {
-    if (status !== "authenticated") return;
-    if (!session?.user || session.user.role === "ADMIN") {
-      return;
-    }
-
-    const fetchData = async () => {
-      await fetchProfile();
-    };
-    fetchData();
-  }, [fetchProfile, session, status]);
-
-  useSSE("meal.created", fetchProfile);
-  useSSE("meal.deleted", fetchProfile);
-  useSSE("profile.updated", fetchProfile);
 
   if (!mounted) return null;
 

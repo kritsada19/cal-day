@@ -5,37 +5,15 @@
 // throw new Error("ทดสอบ Error Boundary — ลบออกหลัง UI แล้ว");
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { useSSE } from "@/components/providers/SSEProvider";
-import axios from "axios";
+import { useProfile } from "@/components/providers/ProfileProvider";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import type { NutritionTargets } from "@/lib/nutrition";
 import {
   formatExerciseLevelLabel,
   formatGenderLabel,
   formatGoalLabel,
 } from "@/lib/formatters/profile";
 import MealCalendar from "@/components/ui/MealCalender";
-import { deduplicateRequest } from "@/lib/http/request-deduplication";
-
-type ProfileApiResponse = {
-  profile: {
-    gender?: string | null;
-    age?: number | null;
-    weight?: number | null;
-    height?: number | null;
-    exerciseLevel?: string | null;
-    goal?: string | null;
-  } | null;
-  bmi: number | null;
-  bmiStatus: { label: string; tone: string } | null;
-  nutritionTargets: NutritionTargets | null;
-  dailyProgress: {
-    calories: { consumed: number; target: number; percent: number };
-    protein: { consumed: number; target: number; percent: number };
-  };
-};
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -119,8 +97,8 @@ export default function DashboardClient() {
   const { data: session, status } = useSession();
   const dashboardT = useTranslations("dashboard");
   const t = useTranslations();
-  const [summary, setSummary] = useState<ProfileApiResponse | null>(null);
-  const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
+  // ใช้ข้อมูลโปรไฟล์ร่วมจาก ProfileProvider (โหลดและอัปเดตผ่าน SSE จุดเดียว ไม่ยิงซ้ำกับ Navbar)
+  const { profileData: summary, hasLoadedProfile } = useProfile();
 
   const displayName = session?.user?.name || session?.user?.email || dashboardT("guestUser");
   const initials = displayName
@@ -129,37 +107,6 @@ export default function DashboardClient() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-
-  const fetchProfile = useCallback(async () => {
-    try {
-      const tzOffset = new Date().getTimezoneOffset();
-      const res = await deduplicateRequest(
-        `profile:fetch:${tzOffset}`,
-        () => axios.get<ProfileApiResponse>(`/api/profile?timezone=${tzOffset}`)
-      );
-
-      setSummary(res.data);
-      setHasLoadedProfile(true);
-    } catch {
-      setSummary(null);
-      setHasLoadedProfile(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      return;
-    }
-
-    const fetchData = async () => {
-      await fetchProfile();
-    };
-    fetchData();
-  }, [status, fetchProfile]);
-
-  useSSE("meal.created", fetchProfile);
-  useSSE("meal.deleted", fetchProfile);
-  useSSE("profile.updated", fetchProfile);
 
   const profile = summary?.profile ?? null;
   const nutritionTargets = summary?.nutritionTargets ?? null;

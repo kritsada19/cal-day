@@ -1,29 +1,40 @@
+
 import { PrismaClient } from "@/app/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { env } from "@/lib/env";
-import { logger } from "@/lib/logger"
+import { logger } from "@/lib/logger";
 
-// Reuse Prisma Client instance to prevent unnecessary reconnection
+// เก็บ Prisma Client และ Pool ไว้ใน globalThis
 const globalForPrisma = globalThis as unknown as {
     prisma: PrismaClient | undefined;
+    pool: Pool | undefined;
 };
 
+// Reuse Pool ใน Development
+const pool =
+    globalForPrisma.pool ??
+    new Pool({
+        connectionString: env.DATABASE_URL,
+    });
+
+// Reuse Prisma Client
 const basePrisma =
     globalForPrisma.prisma ??
     new PrismaClient({
-        adapter: new PrismaPg(
-            new Pool({
-                connectionString: env.DATABASE_URL,
-            })
-        ),
+        adapter: new PrismaPg(pool),
     });
 
+// บันทึก instance กลับลง globalThis ใน Development
+if (process.env.NODE_ENV !== "production") {
+    globalForPrisma.pool = pool;
+    globalForPrisma.prisma = basePrisma;
+}
+
+// Query Logging: log เฉพาะ Query ที่ช้า
 const prisma = basePrisma.$extends({
     query: {
-        // ดักจับการทำงานทุก models
         $allModels: {
-            // ดักจับทุก operations
             async $allOperations({ model, operation, args, query }) {
                 const start = performance.now();
 
@@ -32,29 +43,20 @@ const prisma = basePrisma.$extends({
                 } finally {
                     const duration = performance.now() - start;
 
-                    logger.info(
-                        {
-                            model,
-                            operation,
-                            duration: Number(duration.toFixed(2)),
-                        },
-                        "Database Query Performance"
-                    )
+                    if (duration > 200) {
+                        logger.warn(
+                            {
+                                model,
+                                operation,
+                                duration: Number(duration.toFixed(2)),
+                            },
+                            "Slow Database Query"
+                        );
+                    }
                 }
-            }
-        }
-    }
-})
+            },
+        },
+    },
+});
 
 export default prisma;
-
-// import { PrismaClient } from "@/app/generated/prisma/client";
-// import { PrismaPg } from "@prisma/adapter-pg";
-// import { Pool } from 'pg';
-
-// const pool = new Pool({ connectionString: env.DATABASE_URL });
-// const adapter = new PrismaPg(pool);
-
-// const prisma = new PrismaClient({ adapter })
-
-// export default prisma
