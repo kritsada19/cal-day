@@ -49,11 +49,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getSession();
-
-  // ดึง locale และ messages จาก next-intl ที่ได้จาก request.ts
-  const locale = await getLocale();
-  const messages = await getMessages();
+  // โหลด session, locale และ messages พร้อมกันด้วย Promise.all แทนการ await เรียงคิวทีละตัว
+  const [session, locale, messages] = await Promise.all([
+    getSession(),
+    getLocale(),
+    getMessages(),
+  ]);
 
   return (
     <html
