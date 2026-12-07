@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSSE } from "../providers/SSEProvider";
 import axios from "axios";
 import { useSession } from "next-auth/react";
@@ -69,6 +69,32 @@ export default function MealCalendar() {
     // 4. หาวันแรกของเดือนตรงกับวันอะไรในสัปดาห์ (0=อาทิตย์, 1=จันทร์, ..., 6=เสาร์) 
     // เอาไว้บอกว่าวันที่ 1 ต้องไปเริ่มที่ช่องไหน
     const startingDay = startOfMonth.getDay();
+
+    const currentYear = currentDate.getFullYear();
+    const currentMonth = currentDate.getMonth();
+
+    // สร้าง Map<dayNumber, DailySummary> ด้วย useMemo ครั้งเดียวเมื่อ summaries หรือเดือนเปลี่ยน
+    // เพื่อค้นหาแบบ O(1) แทนการวน summaries.find(...) และ new Date(s.date) ซ้ำ 30-31 รอบทุก render
+    const summaryByDayMap = useMemo(() => {
+        const map = new Map<number, DailySummary>();
+        for (const summary of summaries) {
+            const summaryDate = new Date(summary.date);
+            if (
+                summaryDate.getUTCMonth() === currentMonth &&
+                summaryDate.getUTCFullYear() === currentYear
+            ) {
+                map.set(summaryDate.getUTCDate(), summary);
+            }
+        }
+        return map;
+    }, [summaries, currentMonth, currentYear]);
+
+    // ดึงวันที่ปัจจุบันครั้งเดียวนอก loop วาดปฏิทิน แทนการเรียก new Date() ซ้ำ 30-31 รอบ
+    const realToday = new Date();
+    const isViewingCurrentMonth =
+        currentMonth === realToday.getMonth() &&
+        currentYear === realToday.getFullYear();
+    const todayDateNumber = realToday.getDate();
 
     const fetchMonthlySummaries = useCallback(async () => {
         const userId = session?.user?.id;
@@ -306,23 +332,10 @@ export default function MealCalendar() {
                         {/* 3. วนลูปวาดกล่องใส่วันที่ 1 ถึงวันสุดท้ายของเดือน */}
                         {Array.from({ length: daysInMonth }).map((_, index) => {
                             const dayNumber = index + 1;
+                            const isToday = isViewingCurrentMonth && dayNumber === todayDateNumber;
 
-                            // -- เพิ่มโค้ดเช็คว่าเป็น "วันนี้" หรือไม่ ตรงนี้ --
-                            const realToday = new Date(); // ดึงวันที่ของวันนี้จริงๆ จากระบบ
-                            const isToday =
-                                dayNumber === realToday.getDate() &&
-                                currentDate.getMonth() === realToday.getMonth() &&
-                                currentDate.getFullYear() === realToday.getFullYear();
-
-                            // หาว่าวันนี้มีข้อมูล summary หรือไม่
-                            // หมายเหตุ: s.date ถูกบันทึกเป็น UTC Midnight (เช่น 2026-11-17T00:00:00.000Z)
-                            // จึงต้องดึงแบบ UTC เพื่อป้องกัน timezone shift ที่อาจทำให้วันที่คลาดเคลื่อน
-                            const daySummary = summaries.find(s => {
-                                const summaryDate = new Date(s.date);
-                                return summaryDate.getUTCDate() === dayNumber &&
-                                    summaryDate.getUTCMonth() === currentDate.getMonth() &&
-                                    summaryDate.getUTCFullYear() === currentDate.getFullYear();
-                            });
+                            // ดึง summary จาก Map แบบ O(1) (s.date ถูกเก็บเป็น UTC Midnight)
+                            const daySummary = summaryByDayMap.get(dayNumber);
 
                             const isSelected = selectedDate?.getDate() === dayNumber;
 

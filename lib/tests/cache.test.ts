@@ -6,7 +6,7 @@ vi.mock("@/lib/db/redis", () => ({
   redis: {
     get: vi.fn(),
     set: vi.fn(),
-    keys: vi.fn(),
+    scan: vi.fn(),
     del: vi.fn(),
   },
 }));
@@ -64,9 +64,8 @@ describe("cache", () => {
   });
 
   /**
-   * `deleteUserCache` should retrieve all keys matching the user‑specific pattern
-   * and delete them. We mock `redis.keys` to return a sample array and verify that
-   * `redis.del` receives that array.
+   * `deleteUserCache` should scan all keys matching the user‑specific pattern
+   * without blocking Redis and delete them.
    */
   it("deletes all cache entries for a specific user", async () => {
     const userId = 123;
@@ -75,9 +74,15 @@ describe("cache", () => {
       `cache:user:${userId}:profile`,
     ];
 
-    vi.mocked(redis.keys).mockResolvedValueOnce(mockKeys);
+    vi.mocked(redis.scan).mockResolvedValueOnce(["0", mockKeys]);
     await deleteUserCache(userId);
-    expect(redis.keys).toHaveBeenCalledWith(`cache:user:${userId}:*`);
-    expect(redis.del).toHaveBeenCalledWith(mockKeys);
+    expect(redis.scan).toHaveBeenCalledWith(
+      "0",
+      "MATCH",
+      `cache:user:${userId}:*`,
+      "COUNT",
+      100,
+    );
+    expect(redis.del).toHaveBeenCalledWith(...mockKeys);
   });
 });
