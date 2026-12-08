@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import axios from "axios";
 import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { logger } from "@/lib/logger";
-import { deduplicateRequest } from "@/lib/http/request-deduplication";
+import { useProfile } from "@/components/providers/ProfileProvider";
 
 const features = ["feature1", "feature2",] as const;
 
@@ -14,50 +14,13 @@ export default function SubscriptionPage() {
   const t = useTranslations("subscription");
   const locale = useLocale();
   const [loading, setLoading] = useState(false);
-  const [plan, setPlan] = useState<string>("FREE");
-  const [expiresAt, setExpiresAt] = useState<string | null>(null);
-  const [isFetchingPlan, setIsFetchingPlan] = useState(true);
   const { data: session } = useSession();
+  const { profileData, hasLoadedProfile } = useProfile();
 
-  useEffect(() => {
-    if (session?.user?.id) {
-      deduplicateRequest(
-        `fetch-profile:${session.user.id}`,
-        () => axios.get("/api/profile")
-      )
-        .then((res) => {
-          const subscription = res.data.subscription;
+  const plan = profileData?.subscription?.plan || "FREE"
+  const expiresAt = profileData?.subscription?.endAt || null
 
-          if (subscription?.plan) {
-            setPlan(subscription.plan);
-          } else {
-            setPlan("FREE");
-          }
-
-          if (subscription?.endAt) {
-            setExpiresAt(subscription.endAt);
-          } else {
-            setExpiresAt(null);
-          }
-        })
-        .catch((error) => {
-          logger.error({ err: error }, "Failed to fetch profile");
-          setPlan("FREE");
-          setExpiresAt(null);
-        })
-        .finally(() => {
-          setIsFetchingPlan(false);
-        });
-    } else if (session === null) {
-      const timer = setTimeout(() => {
-        setPlan("FREE");
-        setExpiresAt(null);
-        setIsFetchingPlan(false);
-      }, 0);
-
-      return () => clearTimeout(timer);
-    }
-  }, [session]);
+  const isLoadingProfile = !!session && !hasLoadedProfile;
 
   const isPro = plan === "PRO";
   const formattedExpiry = expiresAt
@@ -153,11 +116,17 @@ export default function SubscriptionPage() {
         <div>
           <button
             onClick={isPro ? handleManageSubscription : handleSubscribe}
-            disabled={loading || !session || isFetchingPlan}
-            aria-busy={loading || isFetchingPlan}
+            disabled={loading || !session || isLoadingProfile}
+            aria-busy={loading || isLoadingProfile}
             className="min-h-12 w-full cursor-pointer rounded-xl bg-primary px-6 py-3 text-base font-semibold text-on-primary transition-colors duration-200 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading || isFetchingPlan ? t("loading") : (!session ? t("loginRequired") : (isPro ? t("manageSubscription") : t("upgradeToPro")))}
+            {loading || isLoadingProfile
+              ? t("loading")
+              : !session
+                ? t("loginRequired")
+                : isPro
+                  ? t("manageSubscription")
+                  : t("upgradeToPro")}
           </button>
 
           {!session && (

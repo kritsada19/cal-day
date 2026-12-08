@@ -19,6 +19,7 @@ import {
 import { useTranslations } from "next-intl";
 import { deduplicateRequest } from "@/lib/http/request-deduplication";
 import { getLocalDateString } from "@/lib/date";
+import { useProfile } from "@/components/providers/ProfileProvider";
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -39,7 +40,9 @@ export default function MealFormClient() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isPro, setIsPro] = useState(false);
+  const { profileData } = useProfile();
+
+  const isPro = profileData?.isPro || false;
 
   /**
    * State เก็บชื่ออาหาร 3 รายการล่าสุดของ user
@@ -64,17 +67,6 @@ export default function MealFormClient() {
       })
       .catch(() => {
         // ไม่แสดง error — shortcut เป็นแค่ฟีเจอร์เสริม ถ้าดึงไม่ได้ก็ซ่อนไปเฉย ๆ
-      });
-
-    deduplicateRequest(
-      "profile:fetch",
-      () => axios.get<{ isPro: boolean }>("/api/profile")
-    )
-      .then((res) => {
-        setIsPro(res.data.isPro);
-      })
-      .catch(() => {
-        setIsPro(false);
       });
 
   }, [status]); // re-run ถ้า auth status เปลี่ยน (เช่น ล็อกอินสำเร็จหลัง mount)
