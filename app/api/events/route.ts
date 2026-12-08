@@ -2,6 +2,11 @@
 import { subscribeEvents } from "@/lib/realtime/subscriber";
 import { requireAuth } from "@/lib/auth/access";
 
+// SSE ต้องส่งข้อมูลเป็น Bytes ให้ ReadableStream
+// แปลงข้อความเป็น Bytes เพื่อส่งผ่าน Stream
+// สร้าง TextEncoder ไว้ระดับ Module เพื่อใช้ร่วมกันทุก SSE Connection
+const encoder = new TextEncoder();
+
 export async function GET(request: Request) {
     // ตรวจสอบ Authentication ก่อนเปิด SSE Connection
     const auth = await requireAuth();
@@ -12,10 +17,6 @@ export async function GET(request: Request) {
     }
 
     const session = auth.session;
-
-    // SSE ต้องส่งข้อมูลเป็น Bytes ให้ ReadableStream
-    // แปลงข้อความเป็น Bytes เพื่อส่งผ่าน Stream
-    const encoder = new TextEncoder();
 
     // เก็บฟังก์ชันยกเลิกการ Subscribe
     let unsubscribe: (() => void) | undefined;

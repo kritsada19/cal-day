@@ -188,6 +188,9 @@ model FoodEntry {
 
   // เชื่อมกับมื้ออาหาร
   meal Meal @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([mealId])
+  @@index([foodName])
 }
 
 model FavoriteMeal {
@@ -260,7 +263,6 @@ enum SubscriptionStatus {
   EXPIRED
   CANCELLED
 }
-
 
 // บันทึกการใช้งานและต้นทุน AI ต่อ 1 request (ทั้งสำเร็จและล้มเหลว)
 model AiUsageLog {

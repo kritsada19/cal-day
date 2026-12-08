@@ -27,6 +27,7 @@ export type ProfileApiResponse = {
   role?: string;
   subscription?: {
     plan?: string | null;
+    endAt?: string | null;
   } | null;
   profile: {
     gender?: string | null;

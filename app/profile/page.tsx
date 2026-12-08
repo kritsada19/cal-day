@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import axios from "axios";
 import { signOut, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import {
@@ -10,34 +8,7 @@ import {
   formatGenderLabel,
   formatGoalLabel,
 } from "@/lib/formatters/profile";
-import type { NutritionTargets } from "@/lib/nutrition";
-import { deduplicateRequest } from "@/lib/http/request-deduplication";
-
-type ProfileData = {
-  gender?: string | null;
-  age?: number | null;
-  weight?: number | null;
-  height?: number | null;
-  exerciseLevel?: string | null;
-  goal?: string | null;
-};
-
-type ProfileApiResponse = {
-  subscription?: {
-    plan?: string | null;
-  } | null;
-  profile: ProfileData | null;
-  bmi: number | null;
-  bmiStatus: { label: string; tone: string } | null;
-  nutritionTargets: NutritionTargets | null;
-  dailyProgress: {
-    calories: { consumed: number; target: number; percent: number };
-    protein: { consumed: number; target: number; percent: number };
-  };
-  aiUsage?: number;
-  aiLimit?: number;
-  aiRemaining?: number;
-};
+import { useProfile } from "@/components/providers/ProfileProvider";
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -59,8 +30,7 @@ export default function ProfilePage() {
   const profileT = useTranslations("profile");
   const t = useTranslations();
   const { data: session, status } = useSession();
-  const [profileData, setProfileData] = useState<ProfileApiResponse | null>(null);
-  const [hasLoadedProfile, setHasLoadedProfile] = useState(false);
+  const { profileData, hasLoadedProfile } = useProfile()
 
   const displayName = session?.user?.name || session?.user?.email || profileT("guestUser");
   const initials = displayName
@@ -69,61 +39,6 @@ export default function ProfilePage() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-
-  const fetchProfile = useCallback(async () => {
-    try {
-      const tzOffset = new Date().getTimezoneOffset();
-      const res = await deduplicateRequest(
-        `profile:fetch:${tzOffset}`,
-        () => axios.get<ProfileApiResponse>(`/api/profile?timezone=${tzOffset}`)
-      );
-
-      setProfileData(res.data);
-      setHasLoadedProfile(true);
-    } catch {
-      setProfileData(null);
-      setHasLoadedProfile(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      return;
-    }
-
-    const fetchData = async () => {
-      await fetchProfile();
-    };
-    fetchData();
-  }, [status, fetchProfile]);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      return;
-    }
-
-    const eventSource = new EventSource("/api/events");
-
-    eventSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-
-      if (Number(data.userId) !== Number(session?.user?.id)) {
-        return;
-      }
-
-      if (data.type === "profile.updated") {
-        fetchProfile();
-      }
-    };
-
-    eventSource.onerror = () => {
-      console.error("SSE connection error");
-    };
-
-    return () => {
-      eventSource.close();
-    };
-  }, [status, session?.user?.id, fetchProfile]);
 
   const profile = profileData?.profile ?? null;
   const bmi = profileData?.bmi ?? null;

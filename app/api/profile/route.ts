@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
         subscription: {
           select: {
             plan: true,
+            endAt: true,
           },
         },
         profile: {
