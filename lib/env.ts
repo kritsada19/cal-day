@@ -19,6 +19,8 @@ export const env = createEnv({
 
         EMAIL_USER: z.string().email(),
         EMAIL_PASS: z.string().min(1),
+
+        EMAIL_HASH_SECRET: z.string().min(1),
     },
     client: {
         NEXT_PUBLIC_APP_URL: z.string().url(),
@@ -37,6 +39,7 @@ export const env = createEnv({
         GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
         EMAIL_USER: process.env.EMAIL_USER,
         EMAIL_PASS: process.env.EMAIL_PASS,
+        EMAIL_HASH_SECRET: process.env.EMAIL_HASH_SECRET,
     },
     skipValidation: !!process.env.SKIP_ENV_VALIDATION,
 })

@@ -15,13 +15,8 @@ import {
 } from "@/lib/date";
 
 export async function GET(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "profile");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
   const auth = await requireAuth();
+
 
   if (!auth.ok) {
     return auth.response;
@@ -29,6 +24,14 @@ export async function GET(request: NextRequest) {
 
   const session = auth.session;
   const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "profile", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
+
   const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
   const todayStr = getLocalDateString(new Date(), tzOffset);
 
@@ -124,19 +127,22 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
-  const rateLimit = await checkRateLimitPolicy(request, "profile");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
   const auth = await requireAuth();
+
 
   if (!auth.ok) {
     return auth.response;
   }
 
   const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "profile", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   const body = await request.json();
   const { gender, age, weight, height, exerciseLevel, goal, timezone } = body;

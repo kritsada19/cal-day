@@ -7,19 +7,19 @@ import { logger } from "@/lib/logger";
 import { sendVerificationEmail } from "@/lib/email/sendEmail";
 import crypto from "crypto";
 import { env } from "@/lib/env";
+import { rateLimitResponse } from "@/lib/http/http";
+import { hashEmail } from "@/lib/rate-limit";
 
 // นี่คือ Dummy Hash ระดับ 12 Rounds (สังเกตตรง $2a$12$) เพื่อให้หน่วงเวลาเท่ากับตอนสร้าง User 
 const DUMMY_HASH_12 = "$2a$12$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 export async function POST(req: NextRequest) {
   try {
-    const rateLimit = await checkRateLimitPolicy(req, "signup");
+    // เช็ค Limit ตาม IP
+    const rateLimitIP = await checkRateLimitPolicy(req, "signupIP");
 
-    if (!rateLimit.success) {
-      return NextResponse.json(
-        { message: "Too many signup attempts. Please try again in a minute." },
-        { status: 429, headers: { "Cache-Control": "no-store" } }
-      );
+    if (!rateLimitIP.success) {
+      return rateLimitResponse(rateLimitIP);
     }
 
     let body = {};
@@ -41,11 +41,21 @@ export async function POST(req: NextRequest) {
     }
 
     const { name, email, password } = validationResult.data; // ได้ Data ที่ผ่านการ Clean & Type Check แล้ว
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // เช็ค Limit ตาม Email
+    const hashedEmail = hashEmail(normalizedEmail);
+    const rateLimitEmail = await checkRateLimitPolicy(req, "signup", hashedEmail, "key");
+
+    if (!rateLimitEmail.success) {
+      return rateLimitResponse(rateLimitEmail);
+    }
+
     const locale = typeof body === "object" && body && "locale" in body && typeof body.locale === "string"
       ? body.locale
       : req.headers.get("x-locale") || "en";
 
-    const existingUser = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
 
     // กรณีที่ 1: บัญชีนี้เคยยืนยันอีเมลเรียบร้อยแล้ว (Verified)
     // ไม่อนุญาตให้สมัครซ้ำ ให้ตอบ 409 เพื่อให้ไปหน้า Sign in
@@ -76,7 +86,7 @@ export async function POST(req: NextRequest) {
         await prisma.user.create({
           data: {
             name: name.trim(),
-            email: email.trim().toLowerCase(),
+            email: normalizedEmail,
             password: hashedPassword,
 
             subscription: {
@@ -109,13 +119,13 @@ export async function POST(req: NextRequest) {
     await prisma.$transaction([
       prisma.verificationToken.deleteMany({
         where: {
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           type: "EMAIL_VERIFY",
         },
       }),
       prisma.verificationToken.create({
         data: {
-          email: email.toLowerCase(),
+          email: normalizedEmail,
           token: verificationToken,
           type: "EMAIL_VERIFY",
           expiresAt: new Date(Date.now() + 60 * 60 * 1000), // Expire in 1 Hour
@@ -125,7 +135,7 @@ export async function POST(req: NextRequest) {
 
     const verificationLink = `${env.NEXTAUTH_URL}/api/auth/email-verify?token=${verificationToken}`;
 
-    await sendVerificationEmail(email, verificationLink, locale === "th" ? "th" : "en");
+    await sendVerificationEmail(normalizedEmail, verificationLink, locale === "th" ? "th" : "en");
 
     return NextResponse.json(
       { message: "Account created successfully" },

@@ -8,17 +8,21 @@ import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 
 export async function GET(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
+  const auth = await requirePro();
 
-  const auth = await requirePro(request);
   if (!auth.ok) {
     return auth.response;
   }
 
-  const userId = Number(auth.session.user.id);
+  const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "favorite", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   try {
     const favorites = await favoriteService.getUserFavorites(userId);
@@ -34,17 +38,21 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
+  const auth = await requirePro();
 
-  const auth = await requirePro(request);
   if (!auth.ok) {
     return auth.response;
   }
 
-  const userId = Number(auth.session.user.id);
+  const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "favorite", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   const body = await request.json();
   const validation = favoriteMealCreateSchema.safeParse(body);

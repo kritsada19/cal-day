@@ -14,20 +14,23 @@ import {
 } from "@/lib/date";
 
 export async function GET(request: Request) {
-  const rateLimit = await checkRateLimitPolicy(request, "analytics");
 
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
-  // ตรวจสอบวว่ามี session ที่ใช้งานได้และเป็น pro user หรือไม่
   const auth = await requirePro();
+
 
   if (!auth.ok) {
     return auth.response;
   }
 
   const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "analytics", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   const { searchParams } = new URL(request.url);
   const days = parseInt(searchParams.get("days") || "7", 10);
@@ -36,7 +39,6 @@ export async function GET(request: Request) {
   const todayStr = getLocalDateString(new Date(), tzOffset);
 
   try {
-    const userId = Number(session.user.id);
     // แยก cache ตามวันที่ท้องถิ่นเพื่อไม่ให้ค้างข้ามเที่ยงคืนของแต่ละ timezone
     const cacheKey = `cache:user:${userId}:analytics:${days}:${locale}:${todayStr}`;
     const cached = await getCache(cacheKey);

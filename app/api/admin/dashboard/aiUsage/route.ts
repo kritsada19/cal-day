@@ -12,19 +12,26 @@ import {
 } from "@/lib/date";
 
 export async function GET(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "adminDashboard");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  // // เช็ค Rate Limit ตาม IP
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminDashboardIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   const auth = await requireAdmin(request);
-
   if (!auth.ok) {
     return auth.response;
   }
 
-  const session = auth.session;
+
+  const session = auth.session
+  const adminId = Number(session.user.id)
+
+  // เช็ค Rate Limit ตาม ID
+  const rateLimitID = await checkRateLimitPolicy(request, "adminDashboard", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
+  }
 
   try {
     // คำนวณจุดเริ่มต้นของวันนี้และย้อนหลัง 6 วันตาม timezone ของแอดมิน (ค่าเริ่มต้น UTC+7)

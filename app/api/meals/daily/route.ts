@@ -10,19 +10,22 @@ import { parseTimezoneOffset } from "@/lib/date";
  * (เดิม route นี้มี query + cache + date logic ซ้ำกับ meals/route.ts ตอนนี้ย้ายไป service หมดแล้ว)
  */
 export async function GET(request: NextRequest) {
-  // 1) จำกัดจำนวนครั้งที่เรียกต่อ IP
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
-  // 2) ต้องล็อกอินก่อน
+  // 1) ต้องล็อกอินก่อน
   const auth = await requireAuth();
+
   if (!auth.ok) {
     return auth.response;
   }
 
-  const userId = Number(auth.session.user.id);
+  const session = auth.session;
+  const userId = Number(session.user.id);
+
+  // 2) จำกัดจำนวนครั้งที่เรียกต่อ userId
+  const rateLimit = await checkRateLimitPolicy(request, "favorite", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   // 3) อ่านวันที่จาก URL (รูปแบบ YYYY-MM-DD) และ timezone offset (นาที; ถ้าไม่ส่งใช้ค่าเริ่มต้น UTC+7)
   const date = request.nextUrl.searchParams.get("date");

@@ -20,15 +20,22 @@ const MAX_LIMIT = 100;
  */
 export async function GET(request: NextRequest) {
   // 1) จำกัดอัตราการเรียกใช้งาน (Rate Limit)
-  const rateLimit = await checkRateLimitPolicy(request, "adminDashboard");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminDashboardIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   // 2) ตรวจสอบสิทธิ์ ADMIN
   const auth = await requireAdmin(request);
   if (!auth.ok) {
     return auth.response;
+  }
+
+  // เช็ค Rate Limit ตาม ID
+  const adminId = Number(auth.session.user.id);
+  const rateLimitID = await checkRateLimitPolicy(request, "adminDashboard", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
   }
 
   // 3) ตรวจสอบและจำกัดขอบเขต Pagination ป้องกัน query ใหญ่เกินไป (DoS)
@@ -145,9 +152,9 @@ export async function GET(request: NextRequest) {
     const topUsersInfo =
       topUserIds.length > 0
         ? await prisma.user.findMany({
-            where: { id: { in: topUserIds } },
-            select: { id: true, name: true, email: true },
-          })
+          where: { id: { in: topUserIds } },
+          select: { id: true, name: true, email: true },
+        })
         : [];
     const userMap = new Map(topUsersInfo.map((u) => [u.id, u]));
 

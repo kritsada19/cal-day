@@ -20,19 +20,25 @@ export async function GET(
     return NextResponse.json({ message: "Invalid user ID" }, { status: 400 });
   }
 
-  const rateLimit = await checkRateLimitPolicy(request, "adminUserDetail");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminUserDetailIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   const auth = await requireAdmin(request);
-
   if (!auth.ok) {
     return auth.response;
   }
 
-  const session = auth.session;
+
+  const session = auth.session
+  const adminId = Number(session.user.id)
+
+  // เช็ค Rate Limit ตาม ID
+  const rateLimitID = await checkRateLimitPolicy(request, "adminUserDetail", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
+  }
 
   try {
     const user = await prisma.user.findUnique({
@@ -155,19 +161,25 @@ export async function DELETE(
     return NextResponse.json({ message: "Invalid user ID" }, { status: 400 });
   }
 
-  const rateLimit = await checkRateLimitPolicy(request, "adminUserDelete");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminUserDeleteIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   const auth = await requireAdmin(request);
-
   if (!auth.ok) {
     return auth.response;
   }
 
-  const session = auth.session;
+
+  const session = auth.session
+  const adminId = Number(session.user.id)
+
+  // เช็ค Rate Limit ตาม ID
+  const rateLimitID = await checkRateLimitPolicy(request, "adminUserDelete", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
+  }
 
   if (targetUserId === Number(session.user.id)) {
     return NextResponse.json(

@@ -17,17 +17,21 @@ export async function PUT(
     return NextResponse.json({ message: "Invalid ID" }, { status: 400 });
   }
 
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
+  const auth = await requirePro();
 
-  const auth = await requirePro(request);
   if (!auth.ok) {
     return auth.response;
   }
 
-  const userId = Number(auth.session.user.id);
+  const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "favorite", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   const body = await request.json();
   const validation = favoriteMealUpdateSchema.safeParse(body);

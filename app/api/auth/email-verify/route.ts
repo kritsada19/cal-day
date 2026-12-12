@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy, hashToken } from "@/lib/rate-limit";
 import prisma from "@/lib/db/prisma";
 
 export async function GET(req: NextRequest) {
     const baseUrl = req.nextUrl.origin;
 
     try {
-        const rateLimit = await checkRateLimitPolicy(req, "verifyEmail");
+        const rateLimit = await checkRateLimitPolicy(req, "verifyEmailIP");
 
         if (!rateLimit.success) {
             return NextResponse.redirect(
@@ -15,6 +15,15 @@ export async function GET(req: NextRequest) {
         }
 
         const token = req.nextUrl.searchParams.get("token") || ""
+
+        const hashedToken = await hashToken(token);
+        const rateLimitToken = await checkRateLimitPolicy(req, "verifyEmail", hashedToken, "key");
+
+        if (!rateLimitToken.success) {
+            return NextResponse.redirect(
+                `${baseUrl}/verify-email?status=error`
+            );
+        }
 
         const record = await prisma.verificationToken.findFirst({
             where: {

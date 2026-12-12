@@ -82,6 +82,10 @@ vi.mock("@/lib/rate-limit", () => ({
     limit: 100,
     remaining: 99,
   }),
+
+  hashEmail: vi.fn((email: string) => `hashed-${email}`),
+
+  hashToken: vi.fn((token: string) => `hashed-${token}`),
 }));
 
 vi.mock("@/lib/services/ai", () => ({

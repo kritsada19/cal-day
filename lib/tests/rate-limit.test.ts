@@ -1,5 +1,10 @@
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkRateLimit, checkRateLimitPolicy, RATE_LIMITS } from "../rate-limit";
+import {
+    checkRateLimit,
+    checkRateLimitPolicy,
+    RATE_LIMITS,
+} from "../rate-limit";
 import { redis } from "../db/redis";
 
 describe("checkRateLimit", () => {
@@ -7,20 +12,22 @@ describe("checkRateLimit", () => {
         vi.clearAllMocks();
     });
 
-    it("get ip address from x-forwarded-for header and increment the count in redis for the first request", async () => {
-        // กำหนดให้ redis.incr ส่งกลับ 1 (เป็นคำขอแรกใน window)
+    it("uses IP as the rate limit key by default", async () => {
         vi.mocked(redis.incr).mockResolvedValueOnce(1);
 
         const request = new Request("http://localhost:3000/api/profile", {
-            headers: { "x-forwarded-for": "203.0.113.195, 70.41.3.18" },
+            headers: {
+                "x-forwarded-for": "203.0.113.195, 70.41.3.18",
+            },
         });
 
-        const result = await checkRateLimit(request, "profile", 100, 60);
+        const result = await checkRateLimit(request, "profile", undefined, 100, 60);
 
-        // ตรวจสอบว่า key ถูกสร้างขึ้นโดยใช้ IP ตัวแรกจาก x-forwarded-for
-        expect(redis.incr).toHaveBeenCalledWith("rate-limit:profile:203.0.113.195");
-        // คำขอแรกต้องตั้งเวลาหมดอายุ (TTL) ให้ key ใน Redis
-        expect(redis.expire).toHaveBeenCalledWith("rate-limit:profile:203.0.113.195", 60);
+        const limitKey = "rate-limit:profile:ip:203.0.113.195";
+
+        expect(redis.incr).toHaveBeenCalledWith(limitKey);
+        expect(redis.expire).toHaveBeenCalledWith(limitKey, 60);
+
         expect(result).toEqual({
             success: true,
             limit: 100,
@@ -28,15 +35,19 @@ describe("checkRateLimit", () => {
         });
     });
 
-    it("use default ip 127.0.0.1 if there is no x-forwarded-for header", async () => {
+    it("uses default IP 127.0.0.1 if there is no x-forwarded-for header", async () => {
         vi.mocked(redis.incr).mockResolvedValueOnce(2);
 
         const request = new Request("http://localhost:3000/api/profile");
-        const result = await checkRateLimit(request, "profile", 10, 60);
 
-        expect(redis.incr).toHaveBeenCalledWith("rate-limit:profile:127.0.0.1");
-        // คำขอที่ 2 (current !== 1) ไม่ต้องเรียก expire ซ้ำ
+        const result = await checkRateLimit(request, "profile", undefined, 10, 60);
+
+        expect(redis.incr).toHaveBeenCalledWith(
+            "rate-limit:profile:ip:127.0.0.1",
+        );
+
         expect(redis.expire).not.toHaveBeenCalled();
+
         expect(result).toEqual({
             success: true,
             limit: 10,
@@ -44,28 +55,129 @@ describe("checkRateLimit", () => {
         });
     });
 
-    it("returns false when the request exceeds the rate limit (rate limit exceeded)", async () => {
-        // กำหนดให้เรียกใช้งานครั้งที่ 11 ซึ่งเกิน limit ที่ตั้งไว้ (limit = 10)
+    it("uses key only when mode is key", async () => {
+        vi.mocked(redis.incr).mockResolvedValueOnce(1);
+
+        const request = new Request("http://localhost:3000/api/profile", {
+            headers: {
+                "x-forwarded-for": "203.0.113.195",
+            },
+        });
+
+        const result = await checkRateLimit(
+            request,
+            "profile",
+            "user123",
+            10,
+            60,
+            "key",
+        );
+
+        const limitKey = "rate-limit:profile:key:user123";
+
+        expect(redis.incr).toHaveBeenCalledWith(limitKey);
+        expect(redis.expire).toHaveBeenCalledWith(limitKey, 60);
+
+        expect(result).toEqual({
+            success: true,
+            limit: 10,
+            remaining: 9,
+        });
+    });
+
+    it("encodes special characters in key mode", async () => {
+        vi.mocked(redis.incr).mockResolvedValueOnce(1);
+
+        const request = new Request("http://localhost:3000/api/auth/login");
+
+        await checkRateLimit(
+            request,
+            "login",
+            "test@gmail.com",
+            5,
+            60,
+            "key",
+        );
+
+        expect(redis.incr).toHaveBeenCalledWith(
+            "rate-limit:login:key:test%40gmail.com",
+        );
+    });
+
+    it("uses both IP and key when mode is both", async () => {
+        vi.mocked(redis.incr).mockResolvedValueOnce(1);
+
+        const request = new Request("http://localhost:3000/api/auth/login", {
+            headers: {
+                "x-forwarded-for": "203.0.113.195, 70.41.3.18",
+            },
+        });
+
+        const result = await checkRateLimit(
+            request,
+            "login",
+            "test@gmail.com",
+            5,
+            60,
+            "both",
+        );
+
+        const limitKey =
+            "rate-limit:login:ip:203.0.113.195:key:test%40gmail.com";
+
+        expect(redis.incr).toHaveBeenCalledWith(limitKey);
+        expect(redis.expire).toHaveBeenCalledWith(limitKey, 60);
+
+        expect(result).toEqual({
+            success: true,
+            limit: 5,
+            remaining: 4,
+        });
+    });
+
+    it("throws an error if key is missing in key mode", async () => {
+        const request = new Request("http://localhost:3000/api/profile");
+
+        await expect(
+            checkRateLimit(request, "profile", undefined, 10, 60, "key"),
+        ).rejects.toThrow('Rate limit mode "key" requires a key');
+
+        expect(redis.incr).not.toHaveBeenCalled();
+    });
+
+    it("throws an error if key is missing in both mode", async () => {
+        const request = new Request("http://localhost:3000/api/profile");
+
+        await expect(
+            checkRateLimit(request, "profile", undefined, 10, 60, "both"),
+        ).rejects.toThrow('Rate limit mode "both" requires a key');
+
+        expect(redis.incr).not.toHaveBeenCalled();
+    });
+
+    it("returns false when the request exceeds the rate limit", async () => {
         vi.mocked(redis.incr).mockResolvedValueOnce(11);
 
         const request = new Request("http://localhost:3000/api/profile");
-        const result = await checkRateLimit(request, "profile", 10, 60);
+
+        const result = await checkRateLimit(request, "profile", undefined, 10, 60);
 
         expect(result).toEqual({
             success: false,
             limit: 10,
-            remaining: 0, // remaining ไม่ติดลบ ต้องคงไว้ที่ 0
+            remaining: 0,
         });
     });
 
-    it("works in fail-close mode (block) if Redis errors", async () => {
-        // จำลองกรณี Redis ล่ม/เกิด Exception
-        vi.mocked(redis.incr).mockRejectedValueOnce(new Error("Redis connection error"));
+    it("works in fail-close mode if Redis errors", async () => {
+        vi.mocked(redis.incr).mockRejectedValueOnce(
+            new Error("Redis connection error"),
+        );
 
         const request = new Request("http://localhost:3000/api/profile");
-        const result = await checkRateLimit(request, "profile", 10, 60);
 
-        // Fail-close: ต้องคืนค่า success: false และ remaining เท่ากับ limit
+        const result = await checkRateLimit(request, "profile", undefined, 10, 60);
+
         expect(result).toEqual({
             success: false,
             limit: 10,
@@ -83,13 +195,18 @@ describe("checkRateLimitPolicy", () => {
         vi.mocked(redis.incr).mockResolvedValueOnce(1);
 
         const request = new Request("http://localhost:3000/api/admin/users");
+
         const result = await checkRateLimitPolicy(request, "adminUsers");
 
-        expect(redis.incr).toHaveBeenCalledWith("rate-limit:adminUsers:127.0.0.1");
+        const limitKey = "rate-limit:adminUsers:ip:127.0.0.1";
+
+        expect(redis.incr).toHaveBeenCalledWith(limitKey);
+
         expect(redis.expire).toHaveBeenCalledWith(
-            "rate-limit:adminUsers:127.0.0.1",
+            limitKey,
             RATE_LIMITS.adminUsers.windowSec,
         );
+
         expect(result).toEqual({
             success: true,
             limit: RATE_LIMITS.adminUsers.limit,
@@ -100,12 +217,38 @@ describe("checkRateLimitPolicy", () => {
     it("uses the longer window for forgotPassword", async () => {
         vi.mocked(redis.incr).mockResolvedValueOnce(1);
 
-        const request = new Request("http://localhost:3000/api/auth/forgot-password");
+        const request = new Request(
+            "http://localhost:3000/api/auth/forgot-password",
+        );
+
         await checkRateLimitPolicy(request, "forgotPassword");
 
         expect(redis.expire).toHaveBeenCalledWith(
-            "rate-limit:forgotPassword:127.0.0.1",
+            "rate-limit:forgotPassword:ip:127.0.0.1",
             RATE_LIMITS.forgotPassword.windowSec,
         );
+    });
+
+    it("uses key mode when specified in policy", async () => {
+        vi.mocked(redis.incr).mockResolvedValueOnce(1);
+
+        const request = new Request("http://localhost:3000/api/profile");
+
+        const result = await checkRateLimitPolicy(
+            request,
+            "profile",
+            "123",
+            "key",
+        );
+
+        expect(redis.incr).toHaveBeenCalledWith(
+            "rate-limit:profile:key:123",
+        );
+
+        expect(result).toEqual({
+            success: true,
+            limit: RATE_LIMITS.profile.limit,
+            remaining: RATE_LIMITS.profile.limit - 1,
+        });
     });
 });

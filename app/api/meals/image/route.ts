@@ -9,17 +9,21 @@ import { mealService } from "@/lib/services/meal.service";
 import { publishMealEvent } from "@/lib/realtime/publisher";
 
 export async function POST(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "mealsImage");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
   const auth = await requireAuth();
+
   if (!auth.ok) {
     return auth.response;
   }
 
-  const userId = Number(auth.session.user.id);
+  const session = auth.session;
+  const userId = Number(session.user.id);
+
+
+  const rateLimit = await checkRateLimitPolicy(request, "mealsImage", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   // ครอบด้วย Idempotency-Key ป้องกันการส่งรูปให้ AI วิเคราะห์ซ้ำและหัก quota ซ้ำ
   return withIdempotency(request, "meals:image", userId, async () => {
