@@ -2,19 +2,17 @@ import prisma from "@/lib/db/prisma";
 import crypto from "crypto";
 import { NextResponse, NextRequest } from "next/server";
 import { sendForgotPasswordEmail } from "@/lib/email/sendEmail";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy, hashEmail } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { forgotPasswordSchema } from "@/lib/validation/auth";
+import { rateLimitResponse } from "@/lib/http/http";
 
 export async function POST(req: NextRequest) {
     try {
-        const rateLimit = await checkRateLimitPolicy(req, "forgotPassword");
+        const rateLimitIP = await checkRateLimitPolicy(req, "forgotPasswordIP");
 
-        if (!rateLimit.success) {
-            return NextResponse.json(
-                { message: "Too many forgot password attempts. Please try again in a minute." },
-                { status: 429, headers: { "Cache-Control": "no-store" } }
-            );
+        if (!rateLimitIP.success) {
+            return rateLimitResponse(rateLimitIP)
         }
 
         let body = {};
@@ -34,6 +32,15 @@ export async function POST(req: NextRequest) {
         }
 
         const email = validationResult.data.email.trim().toLowerCase();
+
+        const hashedEmail = hashEmail(email);
+
+        const rateLimitToken = await checkRateLimitPolicy(req, "forgotPassword", hashedEmail, "key");
+
+        if (!rateLimitToken.success) {
+            return rateLimitResponse(rateLimitToken);
+        }
+
         const locale = typeof body === "object" && body && "locale" in body && typeof body.locale === "string"
             ? body.locale
             : req.headers.get("x-locale") || "en";

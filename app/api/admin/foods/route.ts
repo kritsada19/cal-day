@@ -8,19 +8,26 @@ import { MealType } from "@/app/generated/prisma/enums";
 import { Prisma } from "@/app/generated/prisma/client";
 
 export async function GET(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "adminFoods");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  // // เช็ค Rate Limit ตาม IP
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminFoodsIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   const auth = await requireAdmin(request);
-
   if (!auth.ok) {
     return auth.response;
   }
 
-  const session = auth.session;
+
+  const session = auth.session
+  const adminId = Number(session.user.id)
+
+  // เช็ค Rate Limit ตาม ID
+  const rateLimitID = await checkRateLimitPolicy(request, "adminFoods", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
+  }
 
   try {
     const { searchParams } = request.nextUrl;

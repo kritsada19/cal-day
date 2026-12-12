@@ -3,16 +3,15 @@ import { checkRateLimitPolicy } from "@/lib/rate-limit";
 import bcrypt from "bcryptjs";
 import { NextResponse, NextRequest } from "next/server";
 import { resetPasswordSchema } from "@/lib/validation/auth";
+import { rateLimitResponse } from "@/lib/http/http";
+import { hashToken } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
     try {
-        const rateLimit = await checkRateLimitPolicy(req, "resetPassword");
+        const rateLimitIP = await checkRateLimitPolicy(req, "resetPasswordIP");
 
-        if (!rateLimit.success) {
-            return NextResponse.json(
-                { message: "Too many reset password attempts. Please try again in a minute." },
-                { status: 429, headers: { "Cache-Control": "no-store" } }
-            );
+        if (!rateLimitIP.success) {
+            return rateLimitResponse(rateLimitIP);
         }
 
         let body = {};
@@ -32,6 +31,13 @@ export async function POST(req: NextRequest) {
         }
 
         const { token, password } = validationResult.data;
+
+        const hashedToken = hashToken(token);
+        const rateLimitToken = await checkRateLimitPolicy(req, "resetPassword", hashedToken, "key");
+
+        if (!rateLimitToken.success) {
+            return rateLimitResponse(rateLimitToken);
+        }
 
         const verificationToken = await prisma.verificationToken.findFirst({
             where: {

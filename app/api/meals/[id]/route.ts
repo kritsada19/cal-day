@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/access";
-import { errorResponse } from "@/lib/http/http";
+import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 import { mealService } from "@/lib/services/meal.service";
 import { publishMealEvent } from "@/lib/realtime/publisher";
 import { parseTimezoneOffset } from "@/lib/date";
+import { checkRateLimitPolicy } from "@/lib/rate-limit";
 /**
  * DELETE /api/meals/:id — ลบมื้ออาหาร 1 มื้อ
  * (การหักแคลอรีคืนจากสรุปรายวันอยู่ใน meal.service → meal.repository ที่เดียว
@@ -22,15 +23,22 @@ export async function DELETE(
     return auth.response;
   }
 
-  const session = auth.session;
-  const userId = Number(session.user.id);
+  const userId = Number(auth.session.user.id);
+
+  // 2) จำกัดจำนวนครั้งที่เรียกต่อ userId
+  const rateLimit = await checkRateLimitPolicy(request, "meals", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
+
   const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));
 
   try {
-    // 2) service ตรวจว่าเป็นมื้อของผู้ใช้คนนี้จริง แล้วลบ + หักยอดออกจากสรุปรายวัน
+    // 3) service ตรวจว่าเป็นมื้อของผู้ใช้คนนี้จริง แล้วลบ + หักยอดออกจากสรุปรายวัน
     await mealService.deleteMeal(mealId, userId, tzOffset);
 
-    // 3) ส่ง Event ไปให้ Browser ผ่าน Redis
+    // 4) ส่ง Event ไปให้ Browser ผ่าน Redis
     await publishMealEvent({
       type: "meal.deleted",
       userId: String(userId),

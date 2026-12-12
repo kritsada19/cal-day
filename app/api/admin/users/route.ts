@@ -8,19 +8,25 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { requireAdmin } from "@/lib/auth/access";
 
 export async function GET(request: NextRequest) {
-  const rateLimit = await checkRateLimitPolicy(request, "adminUsers");
-
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
+  const rateLimitIP = await checkRateLimitPolicy(request, "adminUsersIP");
+  if (!rateLimitIP.success) {
+    return rateLimitResponse(rateLimitIP);
   }
 
   const auth = await requireAdmin(request);
-
   if (!auth.ok) {
     return auth.response;
   }
 
-  const session = auth.session;
+
+  const session = auth.session
+  const adminId = Number(session.user.id)
+
+  // เช็ค Rate Limit ตาม ID
+  const rateLimitID = await checkRateLimitPolicy(request, "adminUsers", String(adminId), "key")
+  if (!rateLimitID.success) {
+    return rateLimitResponse(rateLimitID);
+  }
 
   try {
     const { searchParams } = request.nextUrl;

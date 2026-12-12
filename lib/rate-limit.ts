@@ -1,5 +1,7 @@
 import { redis } from "./db/redis";
 import { logger } from "./logger";
+import crypto from "crypto";
+import { env } from "@/lib/env";
 
 export interface RateLimitResult {
     success: boolean;
@@ -19,19 +21,35 @@ export const RATE_LIMITS = {
         windowSec: 60,
     },
     signup: {
-        limit: Number.parseInt(process.env.SIGNUP_RATE_LIMIT ?? "5", 10) || 5,
+        limit: Number.parseInt(process.env.SIGN_UP_RATE_LIMIT ?? "5", 10) || 5,
+        windowSec: 60,
+    },
+    signupIP: {
+        limit: Number.parseInt(process.env.SIGN_UP_IP_RATE_LIMIT ?? "10", 10) || 10,
         windowSec: 60,
     },
     forgotPassword: {
         limit: Number.parseInt(process.env.FORGOT_PASSWORD_RATE_LIMIT ?? "3", 10) || 3,
         windowSec: 60 * 15,
     },
+    forgotPasswordIP: {
+        limit: Number.parseInt(process.env.FORGOT_PASSWORD_IP_RATE_LIMIT ?? "10", 10) || 10,
+        windowSec: 60 * 15,
+    },
     resetPassword: {
         limit: Number.parseInt(process.env.RESET_PASSWORD_RATE_LIMIT ?? "5", 10) || 5,
         windowSec: 60 * 15,
     },
+    resetPasswordIP: {
+        limit: Number.parseInt(process.env.RESET_PASSWORD_IP_RATE_LIMIT ?? "10", 10) || 10,
+        windowSec: 60 * 15,
+    },
     verifyEmail: {
         limit: Number.parseInt(process.env.VERIFY_EMAIL_RATE_LIMIT ?? "5", 10) || 5,
+        windowSec: 60,
+    },
+    verifyEmailIP: {
+        limit: Number.parseInt(process.env.VERIFY_EMAIL_IP_RATE_LIMIT ?? "10", 10) || 10,
         windowSec: 60,
     },
     webhookUnsigned: {
@@ -47,20 +65,40 @@ export const RATE_LIMITS = {
         limit: Number.parseInt(process.env.ADMIN_USERS_RATE_LIMIT ?? "60", 10) || 60,
         windowSec: 60,
     },
+    adminUsersIP: {
+        limit: Number.parseInt(process.env.ADMIN_USERS_IP_RATE_LIMIT ?? "100", 10) || 100,
+        windowSec: 60,
+    },
     adminUserDetail: {
         limit: Number.parseInt(process.env.ADMIN_USER_DETAIL_RATE_LIMIT ?? "60", 10) || 60,
+        windowSec: 60,
+    },
+    adminUserDetailIP: {
+        limit: Number.parseInt(process.env.ADMIN_USER_DETAIL_IP_RATE_LIMIT ?? "100", 10) || 100,
         windowSec: 60,
     },
     adminUserDelete: {
         limit: Number.parseInt(process.env.ADMIN_USER_DELETE_RATE_LIMIT ?? "10", 10) || 10,
         windowSec: 60,
     },
+    adminUserDeleteIP: {
+        limit: Number.parseInt(process.env.ADMIN_USER_DELETE_IP_RATE_LIMIT ?? "20", 10) || 20,
+        windowSec: 60,
+    },
     adminFoods: {
         limit: Number.parseInt(process.env.ADMIN_FOODS_RATE_LIMIT ?? "60", 10) || 60,
         windowSec: 60,
     },
+    adminFoodsIP: {
+        limit: Number.parseInt(process.env.ADMIN_FOODS_IP_RATE_LIMIT ?? "100", 10) || 100,
+        windowSec: 60,
+    },
     adminDashboard: {
         limit: Number.parseInt(process.env.ADMIN_DASHBOARD_RATE_LIMIT ?? "60", 10) || 60,
+        windowSec: 60,
+    },
+    adminDashboardIP: {
+        limit: Number.parseInt(process.env.ADMIN_DASHBOARD_IP_RATE_LIMIT ?? "100", 10) || 100,
         windowSec: 60,
     },
 
@@ -76,6 +114,10 @@ export const RATE_LIMITS = {
         limit: Number.parseInt(process.env.MEALS_IMAGE_RATE_LIMIT ?? "20", 10) || 20,
         windowSec: 60,
     },
+    favorite: {
+        limit: Number.parseInt(process.env.FAVORITE_RATE_LIMIT ?? "100", 10) || 100,
+        windowSec: 60,
+    },
     analytics: {
         limit: Number.parseInt(process.env.ANALYTICS_RATE_LIMIT ?? "100", 10) || 100,
         windowSec: 60,
@@ -86,19 +128,43 @@ export const RATE_LIMITS = {
     },
 } as const;
 
-
 export type RateLimitPolicyName = keyof typeof RATE_LIMITS;
+
+export type RateLimitMode = "ip" | "key" | "both";
 
 export async function checkRateLimit(
     request: Request,
     apiName: string,
+    key?: string,
     limit: number = 10,
-    windowSec: number = 60
+    windowSec: number = 60,
+    mode: RateLimitMode = "ip"
 ): Promise<RateLimitResult> {
     const forwardedFor = request.headers.get("x-forwarded-for");
     const ip = forwardedFor ? forwardedFor.split(",")[0].trim() : "127.0.0.1";
 
-    const limitKey = `rate-limit:${apiName}:${ip}`;
+    // ตรวจสอบว่ามี key สำหรับ mode ที่ต้องใช้ key หรือไม่
+    if ((mode === "key" || mode === "both") && !key) {
+        throw new Error(`Rate limit mode "${mode}" requires a key`);
+    }
+
+    // สร้าง Redis Key ตาม Mode ที่เลือก
+    let limitKey: string;
+
+    // encodeURIComponent() คือฟังก์ชัน JavaScript ที่แปลงอักขระพิเศษให้เป็นรูปแบบที่ปลอดภัย
+    switch (mode) {
+        case "ip":
+            limitKey = `rate-limit:${apiName}:ip:${ip}`;
+            break;
+
+        case "key":
+            limitKey = `rate-limit:${apiName}:key:${encodeURIComponent(key!)}`;
+            break;
+
+        case "both":
+            limitKey = `rate-limit:${apiName}:ip:${ip}:key:${encodeURIComponent(key!)}`;
+            break;
+    }
 
     try {
         const current = await redis.incr(limitKey);
@@ -126,7 +192,27 @@ export async function checkRateLimit(
 export async function checkRateLimitPolicy(
     request: Request,
     policyName: RateLimitPolicyName,
+    key?: string,
+    mode?: RateLimitMode
 ): Promise<RateLimitResult> {
     const policy = RATE_LIMITS[policyName];
-    return checkRateLimit(request, policyName, policy.limit, policy.windowSec);
+    return checkRateLimit(request, policyName, key, policy.limit, policy.windowSec, mode);
+}
+
+// Hash Email ก่อนเก็บลงใน Key
+export function hashEmail(email: string): string {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    return crypto
+        .createHmac("sha256", env.EMAIL_HASH_SECRET)
+        .update(normalizedEmail)
+        .digest("hex");
+}
+
+// Hash Token ก่อนเก็บลงใน Key
+export function hashToken(token: string): string {
+    return crypto
+        .createHmac("sha256", env.EMAIL_HASH_SECRET)
+        .update(token)
+        .digest("hex");
 }

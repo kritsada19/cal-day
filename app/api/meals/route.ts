@@ -17,20 +17,23 @@ import { publishMealEvent } from "@/lib/realtime/publisher";
  * POST /api/meals — บันทึกมื้ออาหาร 1 มื้อ
  */
 export async function POST(request: NextRequest) {
-  // 1) จำกัดจำนวนครั้งที่เรียกต่อ IP ตาม RATE_LIMITS.meals
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
-  // 2) ต้องล็อกอินก่อน
+  // 1) ต้อง login ก่อน
   const auth = await requireAuth();
+
+
   if (!auth.ok) {
     return auth.response;
   }
 
   const session = auth.session;
   const userId = Number(session.user.id);
+
+  // 2) เชค rate limit ว่าครบหรือยัง
+  const rateLimit = await checkRateLimitPolicy(request, "meals", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   // 3) ครอบด้วย Idempotency-Key ป้องกันการสร้างมื้อซ้ำและหัก AI quota ซ้ำเมื่อกดเบิ้ลหรือ retry
   return withIdempotency(request, "meals:create", userId, async () => {
@@ -79,19 +82,20 @@ export async function POST(request: NextRequest) {
  * GET /api/meals?year=2026&month=8 — ดึงสรุปรายวันของเดือนนั้น (ใช้ทำปฏิทิน)
  */
 export async function GET(request: NextRequest) {
-  // 1) จำกัดจำนวนครั้งที่เรียกต่อ IP
-  const rateLimit = await checkRateLimitPolicy(request, "meals");
-  if (!rateLimit.success) {
-    return rateLimitResponse(rateLimit);
-  }
-
-  // 2) ต้องล็อกอินก่อน
+  // 1) ต้องล็อกอินก่อน
   const auth = await requireAuth();
   if (!auth.ok) {
     return auth.response;
   }
 
   const userId = Number(auth.session.user.id);
+
+  // 2) จำกัดจำนวนครั้งที่เรียกต่อ userId
+  const rateLimit = await checkRateLimitPolicy(request, "meals", String(userId), "key");
+
+  if (!rateLimit.success) {
+    return rateLimitResponse(rateLimit);
+  }
 
   // 3) อ่านพารามิเตอร์จาก URL
   const year = Number(request.nextUrl.searchParams.get("year"));
