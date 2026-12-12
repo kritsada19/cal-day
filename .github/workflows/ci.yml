@@ -2,14 +2,14 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-      
+
     env:
       DATABASE_URL: postgresql://user:password@localhost:5432/db?schema=public
       REDIS_URL: redis://localhost:6379
@@ -24,6 +24,7 @@ jobs:
       GOOGLE_GENERATIVE_AI_API_KEY: dummy-gen-ai-key
       EMAIL_USER: test@example.com
       EMAIL_PASS: test-password
+      EMAIL_HASH_SECRET: your-long-random-secret
 
       SKIP_ENV_VERIFICATION: 1
 
@@ -47,7 +48,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -76,14 +77,14 @@ jobs:
 
       - name: Build project
         run: npm run build
-  
+
   deploy:
     needs: build-and-test
     # รันเฉพาะเมื่อเป็นเหตุการณ์ Push และอยู่ที่ Branch 'main' เท่านั้น
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # รันบน Ubuntu รุ่นล่าสุด
     runs-on: ubuntu-latest
-    
+
     # กำหนด Environment Variables สำหรับ Vercel (ต้องตั้งค่าใน GitHub Secrets ก่อน)
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -100,8 +101,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: "22"
+          cache: "npm"
 
       # ติดตั้ง Dependencies
       - name: Install dependencies
@@ -119,4 +120,3 @@ jobs:
         run: npx prisma generate
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          
