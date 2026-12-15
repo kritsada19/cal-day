@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimitPolicy, hashToken } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import prisma from "@/lib/db/prisma";
+import { hashToken } from "@/lib/rate-limit/hashKey";
 
 export async function GET(req: NextRequest) {
     const baseUrl = req.nextUrl.origin;

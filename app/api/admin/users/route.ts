@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/db/prisma";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
 import { Role, Plan } from "@/app/generated/prisma/enums";

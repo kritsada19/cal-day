@@ -2,10 +2,11 @@ import prisma from "@/lib/db/prisma";
 import crypto from "crypto";
 import { NextResponse, NextRequest } from "next/server";
 import { sendForgotPasswordEmail } from "@/lib/email/sendEmail";
-import { checkRateLimitPolicy, hashEmail } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { logger } from "@/lib/logger";
 import { forgotPasswordSchema } from "@/lib/validation/auth";
 import { rateLimitResponse } from "@/lib/http/http";
+import { hashEmail } from "@/lib/rate-limit/hashKey";
 
 export async function POST(req: NextRequest) {
     try {

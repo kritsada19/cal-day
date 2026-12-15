@@ -122,6 +122,7 @@ export class FavoriteService {
       throw new AppError(403, "Pro subscription required");
     }
 
+    // เช็คเจ้าของ
     const favorite = await this.repository.findById(favoriteId);
     if (!favorite) {
       throw new AppError(404, "Favorite meal not found");

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/access";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 import { withIdempotency } from "@/lib/http/idempotency";
 import { mealSchema } from "@/lib/validation/meal";

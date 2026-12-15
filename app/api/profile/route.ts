@@ -3,11 +3,12 @@ import { requireAuth } from "@/lib/auth/access";
 import prisma from "@/lib/db/prisma";
 import { buildProfileNutritionSummary, calculateDailyNutritionTargets } from "@/lib/nutrition";
 import { getUserAiQuota } from "@/lib/services/ai-quota";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { logger } from "@/lib/logger";
 import { getCache, setCache, deleteUserCache } from "@/lib/cache";
 import { publishProfileUpdate } from "@/lib/realtime/publisher";
+import { profileSchema } from "@/lib/validation/profile";
 import {
   getLocalDateString,
   getUtcDayRange,
@@ -144,24 +145,35 @@ export async function POST(request: Request) {
     return rateLimitResponse(rateLimit);
   }
 
-  const body = await request.json();
-  const { gender, age, weight, height, exerciseLevel, goal, timezone } = body;
-  const tzOffset = parseTimezoneOffset(
-    timezone ?? new URL(request.url).searchParams.get("timezone"),
-  );
-
-  if (!gender || !age || !weight || !height || !exerciseLevel || !goal) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
     return NextResponse.json(
-      { message: "Please complete all personal information fields" },
+      { message: "Invalid JSON payload" },
       { status: 400 }
     );
   }
 
+  // ตรวจสอบชนิดข้อมูล enum และขอบเขตตัวเลขด้วย Zod ก่อนนำไปคำนวณหรือบันทึกลง DB
+  const validation = profileSchema.safeParse(body);
+  if (!validation.success) {
+    return NextResponse.json(
+      { message: validation.error.issues[0]?.message || "Invalid profile input" },
+      { status: 400 }
+    );
+  }
+
+  const { gender, age, weight, height, exerciseLevel, goal, timezone } = validation.data;
+  const tzOffset = parseTimezoneOffset(
+    timezone ?? new URL(request.url).searchParams.get("timezone"),
+  );
+
   const profileData = {
     gender,
-    age: Number(age),
-    weight: Number(weight),
-    height: Number(height),
+    age,
+    weight,
+    height,
     exerciseLevel,
     goal,
   };

@@ -2,13 +2,13 @@ import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/lib/db/prisma";
 import bcrypt from "bcryptjs";
 import { signupSchema } from "@/lib/validation/auth";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { logger } from "@/lib/logger";
 import { sendVerificationEmail } from "@/lib/email/sendEmail";
 import crypto from "crypto";
 import { env } from "@/lib/env";
 import { rateLimitResponse } from "@/lib/http/http";
-import { hashEmail } from "@/lib/rate-limit";
+import { hashEmail } from "@/lib/rate-limit/hashKey";
 
 // นี่คือ Dummy Hash ระดับ 12 Rounds (สังเกตตรง $2a$12$) เพื่อให้หน่วงเวลาเท่ากับตอนสร้าง User 
 const DUMMY_HASH_12 = "$2a$12$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
