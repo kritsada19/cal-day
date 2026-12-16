@@ -121,7 +121,7 @@ export default function ProfilePage() {
                   <div className={`rounded-xl border p-4 ${bmiStatus?.tone || "border-line bg-surface text-ink"}`}>
                     <p className="text-sm text-muted">{profileT("bmi")}</p>
                     <p className="mt-2 text-3xl font-semibold text-ink tabular-nums">{bmi ?? "—"}</p>
-                    <p className="mt-2 text-base font-semibold">
+                    <p className="mt-2 text-base font-semibold text-ink">
                       {bmiStatus ? `${bmiStatus.label}` : profileT("noData")}
                     </p>
                   </div>

@@ -241,11 +241,11 @@ export default function AdminUsersPage() {
                 </div>
 
                 {/* Stats Overview */}
-                <dl className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
                         <div>
-                            <dt className="text-sm text-muted">{t("totalAccounts")}</dt>
-                            <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">{pagination.total}</dd>
+                            <p className="text-sm text-muted">{t("totalAccounts")}</p>
+                            <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">{pagination.total}</p>
                         </div>
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-tint text-primary">
                             <Users className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -254,10 +254,10 @@ export default function AdminUsersPage() {
 
                     <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
                         <div>
-                            <dt className="text-sm text-muted">{t("proPlanUsers")}</dt>
-                            <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-primary">
+                            <p className="text-sm text-muted">{t("proPlanUsers")}</p>
+                            <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-primary">
                                 {proCount}
-                            </dd>
+                            </p>
                         </div>
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-tint text-primary">
                             <Crown className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -266,16 +266,16 @@ export default function AdminUsersPage() {
 
                     <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
                         <div>
-                            <dt className="text-sm text-muted">{t("administrators")}</dt>
-                            <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">
+                            <p className="text-sm text-muted">{t("administrators")}</p>
+                            <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">
                                 {adminCount}
-                            </dd>
+                            </p>
                         </div>
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-highlight text-ink">
                             <Shield className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                         </div>
                     </div>
-                </dl>
+                </div>
 
                 {/* Filter and Search Bar */}
                 <div className="mb-6 flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft md:flex-row md:items-center">

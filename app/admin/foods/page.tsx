@@ -220,11 +220,11 @@ export default function AdminFoodsPage() {
         </div>
 
         {/* Stats Overview */}
-        <dl className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
             <div>
-              <dt className="text-sm text-muted">{t("totalFoodEntries")}</dt>
-              <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">{pagination.total}</dd>
+              <p className="text-sm text-muted">{t("totalFoodEntries")}</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">{pagination.total}</p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-tint text-primary">
               <Utensils className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -233,10 +233,10 @@ export default function AdminFoodsPage() {
 
           <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
             <div>
-              <dt className="text-sm text-muted">{t("pageCalories")}</dt>
-              <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-primary">
+              <p className="text-sm text-muted">{t("pageCalories")}</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-primary">
                 {Math.round(totalPageCalories).toLocaleString()} <span className="text-base font-medium text-muted">{t("kcal")}</span>
-              </dd>
+              </p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-tint text-primary">
               <Flame className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -245,16 +245,16 @@ export default function AdminFoodsPage() {
 
           <div className="flex items-center justify-between rounded-2xl border border-line bg-surface p-5 shadow-soft">
             <div>
-              <dt className="text-sm text-muted">{t("pageProtein")}</dt>
-              <dd className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">
+              <p className="text-sm text-muted">{t("pageProtein")}</p>
+              <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-ink">
                 {Math.round(totalPageProtein).toLocaleString()} <span className="text-base font-medium text-muted">{t("g")}</span>
-              </dd>
+              </p>
             </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-highlight text-ink">
               <Dumbbell className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </div>
           </div>
-        </dl>
+        </div>
 
         {/* Filter and Search Bar */}
         <div className="mb-6 flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft md:flex-row md:items-center">

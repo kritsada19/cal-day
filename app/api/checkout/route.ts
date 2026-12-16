@@ -8,8 +8,18 @@ import { withIdempotency } from "@/lib/http/idempotency";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { logAuditEvent } from "@/lib/audit";
+import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
 
-export const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+export const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+    timeout: 10_000,
+    maxNetworkRetries: 1,
+});
+
+const stripeCircuitBreaker = new CircuitBreaker({
+    threshold: 5,
+    windowMs: 30_000,
+    cooldownMs: 30_000,
+});
 
 export async function POST(request: NextRequest) {
     const rateLimit = await checkRateLimitPolicy(request, "checkout");
@@ -75,6 +85,14 @@ export async function POST(request: NextRequest) {
                 cancel_url: `${env.NEXT_PUBLIC_APP_URL}/dashboard/subscription/cancel`,
             };
 
+            if (!stripeCircuitBreaker.canExecute()) {
+                logger.warn({ userId: sessionUser.user.id }, "Stripe circuit breaker is open");
+                return NextResponse.json(
+                    { error: "Payment service is temporarily unavailable. Please try again later." },
+                    { status: 503 }
+                );
+            }
+
             try {
                 session = await stripe.checkout.sessions.create({
                     ...checkoutConfig,
@@ -83,6 +101,7 @@ export async function POST(request: NextRequest) {
                         ? undefined
                         : user?.user?.email || undefined,
                 });
+                stripeCircuitBreaker.recordSuccess();
             } catch (err) {
                 // จัดการกรณีที่ customer ID ในฐานข้อมูลไม่มีอยู่ใน Stripe (มักเกิดขึ้นใน test mode)
                 if (
@@ -92,11 +111,18 @@ export async function POST(request: NextRequest) {
                     err.param === "customer"
                 ) {
                     logger.warn({ userId: sessionUser.user.id }, "Stripe customer missing, retrying without customer id.");
-                    session = await stripe.checkout.sessions.create({
-                        ...checkoutConfig,
-                        customer_email: user?.user?.email || undefined,
-                    });
+                    try {
+                        session = await stripe.checkout.sessions.create({
+                            ...checkoutConfig,
+                            customer_email: user?.user?.email || undefined,
+                        });
+                        stripeCircuitBreaker.recordSuccess();
+                    } catch (retryErr) {
+                        stripeCircuitBreaker.recordFailure();
+                        throw retryErr;
+                    }
                 } else {
+                    stripeCircuitBreaker.recordFailure();
                     throw err;
                 }
             }

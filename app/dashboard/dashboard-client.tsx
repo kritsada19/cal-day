@@ -197,7 +197,7 @@ export default function DashboardClient() {
               </div>
               <div className={`rounded-xl border p-4 ${bmiStatus?.tone || "border-line bg-canvas text-ink"}`}>
                 <dt className="text-sm text-muted">{dashboardT("status")}</dt>
-                <dd className="mt-1 text-base font-semibold">
+                <dd className="mt-1 text-base font-semibold text-ink">
                   {bmiStatus?.label ?? dashboardT("noData")}
                 </dd>
               </div>
