@@ -1,6 +1,14 @@
 import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import bundleAnalyzer from "@next/bundle-analyzer";
+
+const withBundleAnalyzer = bundleAnalyzer({
+  // bundleAnalyzer คือ Plugin สำหรับ Next.js ที่ใช้วิเคราะห์ขนาด JavaScript Bundle
+  // ช่วยดูว่า Package หรือ Component ไหนใช้พื้นที่มากเกินไป เพื่อหาจุดที่ควรปรับปรุง
+  // เปิดใช้งานเฉพาะเมื่อต้องการวิเคราะห์ ไม่ต้องทำงานทุกครั้งที่ Build
+  enabled: process.env.ANALYZE === "true",
+})
 
 // สร้าง plugin ที่ชี้ไปยังไฟล์ ./i18n/request.ts
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
@@ -89,7 +97,7 @@ const nextConfig: NextConfig = {
 };
 
 // ครอบ nextConfig ด้วย withSentryConfig เพื่อให้อัปโหลด Source Maps และเชื่อมต่อ Sentry
-export default withSentryConfig(withNextIntl(nextConfig), {
+export default withSentryConfig(withBundleAnalyzer(withNextIntl(nextConfig)), {
   // For all available options, see:
   // https://docs.sentry.io/platforms/javascript/guides/nextjs/sourcemaps/uploading/bundler-plugin-options/
 

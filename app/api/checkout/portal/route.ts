@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth/access";
 import prisma from "@/lib/db/prisma";
-import { stripe } from "../route";
+import { stripe } from "@/lib/stripe/stripe";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
