@@ -112,7 +112,7 @@ function LanguageSwitcher() {
     <button
       type="button"
       onClick={handleToggleLocale}
-      aria-label="Switch language"
+      aria-label={`Switch language: ${locale === "th" ? "EN" : "ไทย"}`}
       className={`inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-canvas px-3 text-sm font-semibold text-ink transition-colors duration-200 hover:bg-primary-tint ${focusRing}`}
     >
       {locale === "th" ? "EN" : "ไทย"}

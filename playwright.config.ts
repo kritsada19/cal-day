@@ -122,6 +122,7 @@ export default defineConfig({
       FAVORITE_RATE_LIMIT: "100",
       ANALYTICS_RATE_LIMIT: "500",
       CHECKOUT_RATE_LIMIT: "200",
+      SSE_RATE_LIMIT: "100",
     },
   },
 });

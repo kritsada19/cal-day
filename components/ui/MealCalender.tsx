@@ -294,10 +294,9 @@ export default function MealCalendar() {
                     <div className="mb-4 flex items-center justify-between gap-2">
                         <button
                             onClick={handlePrevMonth}
-                            aria-label={t("prevMonth")}
                             className={monthButton}
                         >
-                            &larr; {t("prev")}
+                            &larr; {t("prev")}<span className="sr-only"> ({t("prevMonth")})</span>
                         </button>
 
                         <span aria-live="polite" className="text-base font-semibold text-ink">
@@ -306,10 +305,9 @@ export default function MealCalendar() {
 
                         <button
                             onClick={handleNextMonth}
-                            aria-label={t("nextMonth")}
                             className={monthButton}
                         >
-                            {t("next")} &rarr;
+                            {t("next")} &rarr;<span className="sr-only"> ({t("nextMonth")})</span>
                         </button>
                     </div>
 
@@ -345,7 +343,6 @@ export default function MealCalendar() {
                                     onClick={() => handleDayClick(dayNumber)}
                                     aria-pressed={isSelected}
                                     aria-current={isToday ? "date" : undefined}
-                                    aria-label={`${monthName} ${dayNumber}, ${currentDate.getFullYear()}${daySummary ? `, ${daySummary.totalCalories} ${t("kcal")}` : ""}`}
                                     // -- สีตามสถานะ: เลือกอยู่ > วันนี้ > ปกติ --
                                     className={`flex min-h-16 cursor-pointer flex-col items-center justify-center rounded-xl border p-1 text-base transition-colors duration-200 ${focusRing}
                                             ${isSelected
@@ -355,14 +352,18 @@ export default function MealCalendar() {
                                                 : "border-line bg-surface text-ink hover:bg-primary-tint" // สีปกติ
                                         }`}
                                 >
+                                    <span className="sr-only">{monthName} </span>
                                     <span className={isToday ? "font-bold" : "font-medium"}>{dayNumber}</span>
+                                    <span className="sr-only">, {currentDate.getFullYear()}</span>
 
                                     {/* ถ้าวันนั้นมีการกินอาหาร ให้โชว์จุดและแคลอรี่รวม */}
                                     {daySummary && (
                                         <div className="mt-1 flex flex-col items-center">
                                             <span aria-hidden="true" className="mb-0.5 h-1 w-1 rounded-full bg-primary"></span>
                                             <span className="text-xs font-medium text-primary tabular-nums">
+                                                <span className="sr-only">, </span>
                                                 {daySummary.totalCalories}
+                                                <span className="sr-only"> {t("kcal")}</span>
                                             </span>
                                         </div>
                                     )}

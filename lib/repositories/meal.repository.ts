@@ -288,6 +288,7 @@ export class MealRepository {
   ): Promise<MealWithFoodEntries | null> {
     // หาเฉพาะมื้อที่เป็นของผู้ใช้คนนี้ (กันคนอื่นลบมื้อของเรา)
     const meal = await prisma.meal.findFirst({
+      // ค้นหาด้วย mealId และ userId ของผู้เรียกฟังก์ชัน
       where: { id: mealId, userId },
       include: { foodEntries: true },
     });

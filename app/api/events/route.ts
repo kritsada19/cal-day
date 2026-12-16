@@ -1,6 +1,13 @@
 
 import { subscribeEvents } from "@/lib/realtime/subscriber";
+import {
+    acquireSseConnection,
+    refreshSseConnection,
+    releaseSseConnection,
+} from "@/lib/realtime/sse-connections";
 import { requireAuth } from "@/lib/auth/access";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
+import { rateLimitResponse } from "@/lib/http/http";
 
 // SSE ต้องส่งข้อมูลเป็น Bytes ให้ ReadableStream
 // แปลงข้อความเป็น Bytes เพื่อส่งผ่าน Stream
@@ -17,6 +24,32 @@ export async function GET(request: Request) {
     }
 
     const session = auth.session;
+    const userId = String(session.user.id);
+
+    // เช็ค Rate Limit โดยใช้ userId เป็น Key
+    const rateLimit = await checkRateLimitPolicy(
+        request,
+        "sse",
+        userId,
+        "key"
+    );
+
+    if (!rateLimit.success) {
+        return rateLimitResponse(rateLimit);
+    }
+
+    // ตรวจสอบและลงทะเบียน Connection ใน Redis แบบ Atomic
+    const connectionId = await acquireSseConnection(userId);
+
+    // หากมี Connection ครบตาม Limit แล้ว ให้ปฏิเสธด้วย 429
+    if (!connectionId) {
+        return new Response("Too Many SSE Connections", {
+            status: 429,
+            headers: {
+                "Content-Type": "text/plain",
+            },
+        });
+    }
 
     // เก็บฟังก์ชันยกเลิกการ Subscribe
     let unsubscribe: (() => void) | undefined;
@@ -57,6 +90,9 @@ export async function GET(request: Request) {
                         // ไม่ Disconnect Redis เพราะ Subscriber เป็นตัวกลางที่ใช้ร่วมกัน
                         unsubscribe?.();
                         unsubscribe = undefined;
+
+                        // ลบ Connection นี้ออกจาก Redis
+                        await releaseSseConnection(userId, connectionId);
                     })();
                 }
 
@@ -123,11 +159,17 @@ export async function GET(request: Request) {
 
                 // ส่ง Heartbeat ทุก 30 วินาที
                 // ช่วยรักษา Connection ไม่ให้ถูกปิดจาก Proxy บางประเภท
+                // พร้อมต่ออายุ Connection ใน Redis เพื่อไม่ให้ถูกตัดเป็น Connection ค้าง
                 heartbeatInterval = setInterval(() => {
                     // ส่ง SSE Comment เพื่อไม่ให้ Browser ประมวลผลเป็น Event
                     const data = `: heartbeat\n\n`;
 
                     send(data);
+
+                    // ต่ออายุ TTL ของ Connection นี้ใน Redis
+                    void refreshSseConnection(userId, connectionId).catch(() => {
+                        // ไม่ให้ Error จาก Redis มาหยุดการทำงานของ Stream
+                    });
                 }, 30000);
 
             } catch (error) {
@@ -159,6 +201,9 @@ export async function GET(request: Request) {
                     // ลบ Callback ของ Client นี้เท่านั้น
                     unsubscribe?.();
                     unsubscribe = undefined;
+
+                    // ลบ Connection นี้ออกจาก Redis
+                    await releaseSseConnection(userId, connectionId);
                 })();
             }
 

@@ -4,7 +4,7 @@ import { errorResponse, rateLimitResponse } from "@/lib/http/http";
 import { mealService } from "@/lib/services/meal.service";
 import { publishMealEvent } from "@/lib/realtime/publisher";
 import { parseTimezoneOffset } from "@/lib/date";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 /**
  * DELETE /api/meals/:id — ลบมื้ออาหาร 1 มื้อ
  * (การหักแคลอรีคืนจากสรุปรายวันอยู่ใน meal.service → meal.repository ที่เดียว
@@ -14,9 +14,6 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await params;
-  const mealId = Number(id);
-
   // 1) ต้องล็อกอินก่อน
   const auth = await requireAuth();
   if (!auth.ok) {
@@ -30,6 +27,19 @@ export async function DELETE(
 
   if (!rateLimit.success) {
     return rateLimitResponse(rateLimit);
+  }
+
+  const { id } = await params;
+  const mealId = Number(id);
+
+  if (!Number.isInteger(mealId) || mealId <= 0) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Invalid meal ID",
+      },
+      { status: 400 }
+    );
   }
 
   const tzOffset = parseTimezoneOffset(request.nextUrl.searchParams.get("timezone"));

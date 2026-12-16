@@ -4,7 +4,7 @@ import {
     checkRateLimit,
     checkRateLimitPolicy,
     RATE_LIMITS,
-} from "../rate-limit";
+} from "../rate-limit/rate-limit";
 import { redis } from "../db/redis";
 
 describe("checkRateLimit", () => {

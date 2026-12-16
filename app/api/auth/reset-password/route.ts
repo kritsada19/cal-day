@@ -1,10 +1,10 @@
 import prisma from "@/lib/db/prisma";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import bcrypt from "bcryptjs";
 import { NextResponse, NextRequest } from "next/server";
 import { resetPasswordSchema } from "@/lib/validation/auth";
 import { rateLimitResponse } from "@/lib/http/http";
-import { hashToken } from "@/lib/rate-limit";
+import { hashToken } from "@/lib/rate-limit/hashKey";
 
 export async function POST(req: NextRequest) {
     try {

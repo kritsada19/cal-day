@@ -19,8 +19,8 @@ import {
   checkAndComsumeAiQuota,
   getUserAiQuota,
 } from "@/lib/services/ai-quota";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
-import type { RateLimitResult } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
+import type { RateLimitResult } from "@/lib/rate-limit/rate-limit";
 import { requirePro, requireAuth } from "@/lib/auth/access";
 
 interface StripeMockInstance {
@@ -49,6 +49,7 @@ vi.mock("@/lib/env", () => ({
   env: {
     STRIPE_SECRET_KEY: "sk_test_mock",
     STRIPE_WEBHOOK_SECRET: "whsec_mock",
+    EMAIL_HASH_SECRET: "test_email_hash_secret",
   },
 }));
 
@@ -76,13 +77,15 @@ vi.mock("@/lib/auth/session", () => ({
   getSession: vi.fn(),
 }));
 
-vi.mock("@/lib/rate-limit", () => ({
+vi.mock("@/lib/rate-limit/rate-limit", () => ({
   checkRateLimitPolicy: vi.fn().mockResolvedValue({
     success: true,
     limit: 100,
     remaining: 99,
   }),
+}));
 
+vi.mock("@/lib/rate-limit/hashKey", () => ({
   hashEmail: vi.fn((email: string) => `hashed-${email}`),
 
   hashToken: vi.fn((token: string) => `hashed-${token}`),

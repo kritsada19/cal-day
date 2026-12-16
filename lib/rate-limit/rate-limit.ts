@@ -1,7 +1,6 @@
-import { redis } from "./db/redis";
-import { logger } from "./logger";
-import crypto from "crypto";
-import { env } from "@/lib/env";
+import { redis } from "../db/redis";
+import { logger } from "../logger";
+import { getClientIP } from "./client-ip";
 
 export interface RateLimitResult {
     success: boolean;
@@ -126,6 +125,12 @@ export const RATE_LIMITS = {
         limit: Number.parseInt(process.env.CHECKOUT_RATE_LIMIT ?? "50", 10) || 50,
         windowSec: 60,
     },
+
+    sse: {
+        limit: Number.parseInt(process.env.SSE_RATE_LIMIT ?? "20", 10) || 20,
+        windowSec: 60,
+    },
+
 } as const;
 
 export type RateLimitPolicyName = keyof typeof RATE_LIMITS;
@@ -140,8 +145,7 @@ export async function checkRateLimit(
     windowSec: number = 60,
     mode: RateLimitMode = "ip"
 ): Promise<RateLimitResult> {
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const ip = forwardedFor ? forwardedFor.split(",")[0].trim() : "127.0.0.1";
+    const ip = getClientIP(request);
 
     // ตรวจสอบว่ามี key สำหรับ mode ที่ต้องใช้ key หรือไม่
     if ((mode === "key" || mode === "both") && !key) {
@@ -197,22 +201,4 @@ export async function checkRateLimitPolicy(
 ): Promise<RateLimitResult> {
     const policy = RATE_LIMITS[policyName];
     return checkRateLimit(request, policyName, key, policy.limit, policy.windowSec, mode);
-}
-
-// Hash Email ก่อนเก็บลงใน Key
-export function hashEmail(email: string): string {
-    const normalizedEmail = email.trim().toLowerCase();
-
-    return crypto
-        .createHmac("sha256", env.EMAIL_HASH_SECRET)
-        .update(normalizedEmail)
-        .digest("hex");
-}
-
-// Hash Token ก่อนเก็บลงใน Key
-export function hashToken(token: string): string {
-    return crypto
-        .createHmac("sha256", env.EMAIL_HASH_SECRET)
-        .update(token)
-        .digest("hex");
 }

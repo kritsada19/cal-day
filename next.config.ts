@@ -78,14 +78,9 @@ const nextConfig: NextConfig = {
           },
           {
             // กำหนด header หลักที่บังคับ CSP จริงเพื่อป้องกันการโหลดทรัพยากรที่ไม่ได้อนุญาต
+            // (ลบ Content-Security-Policy-Report-Only ที่เคยชี้ไป example.com ออก เพื่อไม่ให้ส่งข้อมูล violation ออกนอกระบบ)
             key: "Content-Security-Policy",
             value: cspHeader.replace(/\s{2,}/g, " ").trim(),
-          },
-          {
-            // เพิ่ม report-only header เพื่อ monitor violation โดยไม่ทำให้แอปล่มระหว่างรอปรับ policy
-            // ใช้ในขั้นตอนทดสอบก่อนย้ายไปบังคับจริงใน production
-            key: "Content-Security-Policy-Report-Only",
-            value: `${cspHeader.replace(/\s{2,}/g, " ").trim()} report-uri https://example.com/csp-report;`,
           },
         ],
       },

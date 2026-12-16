@@ -2,14 +2,24 @@ import Stripe from "stripe";
 import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { requireAuth } from "@/lib/auth/access";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { rateLimitResponse } from "@/lib/http/http";
 import { withIdempotency } from "@/lib/http/idempotency";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { logAuditEvent } from "@/lib/audit";
+import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
 
-export const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+export const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+    timeout: 10_000,
+    maxNetworkRetries: 1,
+});
+
+const stripeCircuitBreaker = new CircuitBreaker({
+    threshold: 5,
+    windowMs: 30_000,
+    cooldownMs: 30_000,
+});
 
 export async function POST(request: NextRequest) {
     const rateLimit = await checkRateLimitPolicy(request, "checkout");
@@ -32,86 +42,102 @@ export async function POST(request: NextRequest) {
         // ครอบด้วย Idempotency-Key ป้องกันการสร้าง Stripe Checkout Session ซ้ำเมื่อ user กดเบิ้ล
         return await withIdempotency(request, "checkout:create", sessionUser.user.id, async () => {
             logAuditEvent({
-            event: "payment_initiated",
-            userId: sessionUser.user.id,
-            email: sessionUser.user.email ?? null,
-            status: 200,
-            action: "checkout_session_create",
-            route: "/api/checkout",
-        });
-
-        const user = await prisma.subscription.findUnique({
-            where: {
+                event: "payment_initiated",
                 userId: sessionUser.user.id,
-            },
-            select: {
-                stripeCustomerId: true,
-                user: {
-                    select: {
-                        email: true,
+                email: sessionUser.user.email ?? null,
+                status: 200,
+                action: "checkout_session_create",
+                route: "/api/checkout",
+            });
+
+            const user = await prisma.subscription.findUnique({
+                where: {
+                    userId: sessionUser.user.id,
+                },
+                select: {
+                    stripeCustomerId: true,
+                    user: {
+                        select: {
+                            email: true,
+                        },
                     },
                 },
-            },
-        });
+            });
 
-        let session;
-        const checkoutConfig: Stripe.Checkout.SessionCreateParams = {
-            mode: "subscription",
-            line_items: [
-                {
-                    price: env.STRIPE_PRO_PRICE_ID,
-                    quantity: 1,
-                },
-            ],
-            metadata: {
-                userId: sessionUser.user.id,
-            },
-            subscription_data: {
+            let session;
+            const checkoutConfig: Stripe.Checkout.SessionCreateParams = {
+                mode: "subscription",
+                line_items: [
+                    {
+                        price: env.STRIPE_PRO_PRICE_ID,
+                        quantity: 1,
+                    },
+                ],
                 metadata: {
                     userId: sessionUser.user.id,
                 },
-            },
-            success_url: `${env.NEXT_PUBLIC_APP_URL}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${env.NEXT_PUBLIC_APP_URL}/dashboard/subscription/cancel`,
-        };
+                subscription_data: {
+                    metadata: {
+                        userId: sessionUser.user.id,
+                    },
+                },
+                success_url: `${env.NEXT_PUBLIC_APP_URL}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
+                cancel_url: `${env.NEXT_PUBLIC_APP_URL}/dashboard/subscription/cancel`,
+            };
 
-        try {
-            session = await stripe.checkout.sessions.create({
-                ...checkoutConfig,
-                customer: user?.stripeCustomerId || undefined,
-                customer_email: user?.stripeCustomerId
-                    ? undefined
-                    : user?.user?.email || undefined,
-            });
-        } catch (err) {
-            // จัดการกรณีที่ customer ID ในฐานข้อมูลไม่มีอยู่ใน Stripe (มักเกิดขึ้นใน test mode)
-            if (
-                err instanceof Stripe.errors.StripeError &&
-                err.statusCode === 400 &&
-                err.code === "resource_missing" &&
-                err.param === "customer"
-            ) {
-                logger.warn({ userId: sessionUser.user.id }, "Stripe customer missing, retrying without customer id.");
+            if (!stripeCircuitBreaker.canExecute()) {
+                logger.warn({ userId: sessionUser.user.id }, "Stripe circuit breaker is open");
+                return NextResponse.json(
+                    { error: "Payment service is temporarily unavailable. Please try again later." },
+                    { status: 503 }
+                );
+            }
+
+            try {
                 session = await stripe.checkout.sessions.create({
                     ...checkoutConfig,
-                    customer_email: user?.user?.email || undefined,
+                    customer: user?.stripeCustomerId || undefined,
+                    customer_email: user?.stripeCustomerId
+                        ? undefined
+                        : user?.user?.email || undefined,
                 });
-            } else {
-                throw err;
+                stripeCircuitBreaker.recordSuccess();
+            } catch (err) {
+                // จัดการกรณีที่ customer ID ในฐานข้อมูลไม่มีอยู่ใน Stripe (มักเกิดขึ้นใน test mode)
+                if (
+                    err instanceof Stripe.errors.StripeError &&
+                    err.statusCode === 400 &&
+                    err.code === "resource_missing" &&
+                    err.param === "customer"
+                ) {
+                    logger.warn({ userId: sessionUser.user.id }, "Stripe customer missing, retrying without customer id.");
+                    try {
+                        session = await stripe.checkout.sessions.create({
+                            ...checkoutConfig,
+                            customer_email: user?.user?.email || undefined,
+                        });
+                        stripeCircuitBreaker.recordSuccess();
+                    } catch (retryErr) {
+                        stripeCircuitBreaker.recordFailure();
+                        throw retryErr;
+                    }
+                } else {
+                    stripeCircuitBreaker.recordFailure();
+                    throw err;
+                }
             }
-        }
 
-        logAuditEvent({
-            event: "payment_completed",
-            userId: sessionUser.user.id,
-            email: sessionUser.user.email ?? null,
-            status: 200,
-            action: "checkout_session_created",
-            route: "/api/checkout",
-            details: {
-                sessionId: session.id,
-            },
-        });
+            logAuditEvent({
+                event: "payment_completed",
+                userId: sessionUser.user.id,
+                email: sessionUser.user.email ?? null,
+                status: 200,
+                action: "checkout_session_created",
+                route: "/api/checkout",
+                details: {
+                    sessionId: session.id,
+                },
+            });
 
             return NextResponse.json({
                 url: session.url,

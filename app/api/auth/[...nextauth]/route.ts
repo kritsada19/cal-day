@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 import prisma from "@/lib/db/prisma";
 import GoogleProvider from "next-auth/providers/google";
 import { redis } from "@/lib/db/redis";
-import { checkRateLimitPolicy } from "@/lib/rate-limit";
+import { checkRateLimitPolicy } from "@/lib/rate-limit/rate-limit";
 import { NextRequest } from "next/server";
 import { rateLimitResponse } from "@/lib/http/http";
 import { env } from "@/lib/env";
