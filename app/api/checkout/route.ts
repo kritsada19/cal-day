@@ -9,11 +9,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { logAuditEvent } from "@/lib/audit";
 import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
-
-export const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
-    timeout: 10_000,
-    maxNetworkRetries: 1,
-});
+import { stripe } from "@/lib/stripe/stripe";
 
 const stripeCircuitBreaker = new CircuitBreaker({
     threshold: 5,

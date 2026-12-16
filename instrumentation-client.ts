@@ -15,7 +15,7 @@ Sentry.init({
   tracesSampleRate: 1,
 
   // replaysSessionSampleRate: กำหนดอัตราสุ่มบันทึก Replay สำหรับเซสชันการใช้งานทั่วไป (0.1 = สุ่มบันทึก 10% ของผู้ใช้)
-  replaysSessionSampleRate: 0.1,
+  replaysSessionSampleRate: 0,
 
   // replaysOnErrorSampleRate: กำหนดอัตราสุ่มบันทึก Replay เมื่อเกิด Error ขึ้น (1.0 = บันทึกคลิปเหตุการณ์ 100% ทุกครั้งที่มี Error)
   replaysOnErrorSampleRate: 1.0,
