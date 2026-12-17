@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse, NextRequest } from "next/server";
 import prisma from "@/lib/db/prisma";
 import { requireAuth } from "@/lib/auth/access";
@@ -90,13 +91,18 @@ export async function POST(request: NextRequest) {
             }
 
             try {
-                session = await stripe.checkout.sessions.create({
-                    ...checkoutConfig,
-                    customer: user?.stripeCustomerId || undefined,
-                    customer_email: user?.stripeCustomerId
-                        ? undefined
-                        : user?.user?.email || undefined,
-                });
+                // สร้าง Span ย่อยใน Sentry เพื่อวัดเวลาการสร้าง Stripe Checkout Session
+                session = await Sentry.startSpan(
+                    { name: "stripe.checkout.sessions.create", op: "http.client" },
+                    () =>
+                        stripe.checkout.sessions.create({
+                            ...checkoutConfig,
+                            customer: user?.stripeCustomerId || undefined,
+                            customer_email: user?.stripeCustomerId
+                                ? undefined
+                                : user?.user?.email || undefined,
+                        })
+                );
                 stripeCircuitBreaker.recordSuccess();
             } catch (err) {
                 // จัดการกรณีที่ customer ID ในฐานข้อมูลไม่มีอยู่ใน Stripe (มักเกิดขึ้นใน test mode)
@@ -108,10 +114,15 @@ export async function POST(request: NextRequest) {
                 ) {
                     logger.warn({ userId: sessionUser.user.id }, "Stripe customer missing, retrying without customer id.");
                     try {
-                        session = await stripe.checkout.sessions.create({
-                            ...checkoutConfig,
-                            customer_email: user?.user?.email || undefined,
-                        });
+                        // สร้าง Span ย่อยสำหรับรอบ retry เมื่อ customer ID ไม่มีใน Stripe
+                        session = await Sentry.startSpan(
+                            { name: "stripe.checkout.sessions.create.retry", op: "http.client" },
+                            () =>
+                                stripe.checkout.sessions.create({
+                                    ...checkoutConfig,
+                                    customer_email: user?.user?.email || undefined,
+                                })
+                        );
                         stripeCircuitBreaker.recordSuccess();
                     } catch (retryErr) {
                         stripeCircuitBreaker.recordFailure();

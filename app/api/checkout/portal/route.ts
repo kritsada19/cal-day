@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import * as Sentry from "@sentry/nextjs";
 import { requireAuth } from "@/lib/auth/access";
 import prisma from "@/lib/db/prisma";
 import { stripe } from "@/lib/stripe/stripe";
@@ -24,10 +25,15 @@ export async function POST() {
             return NextResponse.json({ error: "No active subscription found" }, { status: 400 });
         }
 
-        const stripeSession = await stripe.billingPortal.sessions.create({
-            customer: user.stripeCustomerId,
-            return_url: `${env.NEXT_PUBLIC_APP_URL}/subscription`,
-        });
+        // สร้าง Span ย่อยใน Sentry เพื่อวัดเวลาการเรียก Stripe Billing Portal API
+        const stripeSession = await Sentry.startSpan(
+            { name: "stripe.billingPortal.sessions.create", op: "http.client" },
+            () =>
+                stripe.billingPortal.sessions.create({
+                    customer: user.stripeCustomerId!,
+                    return_url: `${env.NEXT_PUBLIC_APP_URL}/subscription`,
+                })
+        );
 
         return NextResponse.json({ url: stripeSession.url });
     } catch (error) {
