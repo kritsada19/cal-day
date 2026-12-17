@@ -12,6 +12,13 @@ Sentry.init({
   // ใน production หากมี request ปริมาณมาก สามารถปรับลดลง (เช่น 0.1 = 10%) เพื่อประหยัดโควตา
   tracesSampleRate: 1,
 
+  // integrations: เปิดใช้งาน Auto-Instrumentation สำหรับ Prisma (SQL queries) และ Redis (ioredis)
+  // เพื่อบันทึกเวลาการทำงานของฐานข้อมูลและ Cache เป็น Span ย่อยใน Trace อัตโนมัติ
+  integrations: [
+    Sentry.prismaIntegration(),
+    Sentry.redisIntegration(),
+  ],
+
   dataCollection: {
     // ปิดการส่งข้อมูลส่วนตัวของผู้ใช้ (PII) หรือ HTTP request body ไปยัง Sentry ได้หากต้องการรักษาความเป็นส่วนตัว
     // ดูรายละเอียด: https://docs.sentry.io/platforms/javascript/guides/nextjs/configuration/options/#dataCollection

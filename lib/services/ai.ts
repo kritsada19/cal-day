@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { env } from "@/lib/env";
 import { CircuitBreaker } from "@/lib/resilience/circuit-breaker";
@@ -125,10 +126,15 @@ export async function analyzeFood(rawText: string, context?: AiCallContext) {
   let result;
   try {
     // สร้าง AbortSignal.timeout ใหม่ทุกรอบ retry เพื่อไม่ให้ timer หมดตั้งแต่อยู่ในรอบแรก
-    result = await withRetry(() =>
-      model.generateContent(prompt, {
-        signal: AbortSignal.timeout(AI_TEXT_TIMEOUT_MS),
-      }),
+    // และครอบด้วย Sentry.startSpan เพื่อวัดเวลาการเรียก Gemini AI
+    result = await Sentry.startSpan(
+      { name: "gemini.generateContent.text", op: "ai.run" },
+      () =>
+        withRetry(() =>
+          model.generateContent(prompt, {
+            signal: AbortSignal.timeout(AI_TEXT_TIMEOUT_MS),
+          }),
+        ),
     );
     aiBreaker.recordSuccess(); // บันทึกความสำเร็จของการเรียกใช้งาน AI
   } catch (error: unknown) {
@@ -270,10 +276,15 @@ export async function analyzeFoodImage(
   let result;
   try {
     // สร้าง AbortSignal.timeout ใหม่ทุกรอบ retry (รูปภาพให้เวลานานกว่า text เล็กน้อย)
-    result = await withRetry(() =>
-      model.generateContent([prompt, imagePart], {
-        signal: AbortSignal.timeout(AI_IMAGE_TIMEOUT_MS),
-      }),
+    // และครอบด้วย Sentry.startSpan เพื่อวัดเวลาการเรียก Gemini AI สำหรับรูปภาพ
+    result = await Sentry.startSpan(
+      { name: "gemini.generateContent.image", op: "ai.run" },
+      () =>
+        withRetry(() =>
+          model.generateContent([prompt, imagePart], {
+            signal: AbortSignal.timeout(AI_IMAGE_TIMEOUT_MS),
+          }),
+        ),
     );
     aiBreaker.recordSuccess();
   } catch (error: unknown) {
