@@ -3,13 +3,19 @@ import { env } from "../env";
 import enMessages from "../../messages/en.json";
 import thMessages from "../../messages/th.json";
 
-const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        user: env.EMAIL_USER,
-        pass: env.EMAIL_PASS,
-    },
-});
+const transporter = process.env.LOAD_TEST_MODE === "true" && process.env.NODE_ENV !== "production"
+    ? nodemailer.createTransport({ jsonTransport: true })
+    : nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+            user: env.EMAIL_USER,
+            pass: env.EMAIL_PASS,
+        },
+        maxMessages: 100,
+        secure: true,
+        pool: true,
+        maxConnections: 2,
+    })
 
 const EMAIL_CONTENT = {
     en: enMessages.email,

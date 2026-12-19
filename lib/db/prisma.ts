@@ -16,6 +16,7 @@ const pool =
     globalForPrisma.pool ??
     new Pool({
         connectionString: env.DATABASE_URL,
+        max: 10
     });
 
 // Reuse Prisma Client
