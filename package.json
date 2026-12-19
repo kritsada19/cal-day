@@ -43,6 +43,7 @@
     "@next/bundle-analyzer": "^16.5.2",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
+    "@types/k6": "^2.4.1",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",

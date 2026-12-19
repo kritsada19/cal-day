@@ -145,6 +145,19 @@ export async function checkRateLimit(
     windowSec: number = 60,
     mode: RateLimitMode = "ip"
 ): Promise<RateLimitResult> {
+
+    // ปิด Rate Limit เฉพาะตอนกำหนด Environment Variable
+    if (
+        process.env.LOAD_TEST_MODE === 'true' &&
+        process.env.NODE_ENV !== 'production'
+    ) {
+        return {
+            success: true,
+            limit: 10000,
+            remaining: 1000
+        };
+    }
+
     const ip = getClientIP(request);
 
     // ตรวจสอบว่ามี key สำหรับ mode ที่ต้องใช้ key หรือไม่

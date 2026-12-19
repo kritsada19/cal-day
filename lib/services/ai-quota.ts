@@ -90,6 +90,15 @@ export async function getUserAiQuota(userId: number, plan: string = "FREE") {
 //   → impact เพียง display ไม่ใช่ security breach
 //
 export async function checkAndComsumeAiQuota(userId: number, plan: string = "FREE") {
+
+    // ปิดการนับ quota เฉพาะตอนกำหนด Environment Variable (เงื่อนไขเดียวกับ rate limit)
+    if (
+        process.env.LOAD_TEST_MODE === "true" &&
+        process.env.NODE_ENV !== "production"
+    ) {
+        return;
+    }
+
     const key = quotaKey(userId);
 
     // ─── Step 1: Atomic Increment ─────────────────────────────────────────────
