@@ -33,7 +33,7 @@ export function setup() {
 let loggedIn = false;
 let firstRequestDone = false;
 
-export default function () {
+export default function main() {
     // login ครั้งเดียวต่อ VU แล้วใช้ cookie เดิมทุกรอบ
     if (!loggedIn) {
         if (!login().ok) {

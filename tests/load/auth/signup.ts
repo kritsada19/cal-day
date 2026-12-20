@@ -28,7 +28,7 @@ export const options: Options = {
   },
 };
 
-export default function () {
+export default function main() {
   // สร้างข้อมูลที่ไม่ซ้ำกันในแต่ละ Iteration
   const uniqueId = `${__VU}-${__ITER}-${Date.now()}`;
   const password = "LoadTest123!";

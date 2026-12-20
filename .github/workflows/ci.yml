@@ -25,6 +25,7 @@ jobs:
       EMAIL_USER: test@example.com
       EMAIL_PASS: test-password
       EMAIL_HASH_SECRET: your-long-random-secret
+      SENTRY_DSN: sentry_dns
 
       SKIP_ENV_VERIFICATION: 1
 

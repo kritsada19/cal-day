@@ -55,7 +55,7 @@ export function setup() {
 // ตัวแปรระดับ module: แต่ละ VU มีของตัวเอง
 let loggedIn = false;
 
-export default function () {
+export default function main() {
     // login ครั้งเดียวต่อ VU แล้วใช้ cookie เดิมทุกรอบ
     if (!loggedIn) {
         if (!login().ok) {
