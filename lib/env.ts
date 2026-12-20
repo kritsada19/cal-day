@@ -21,6 +21,8 @@ export const env = createEnv({
         EMAIL_PASS: z.string().min(1),
 
         EMAIL_HASH_SECRET: z.string().min(1),
+
+        SENTRY_DSN: z.string().min(1),
     },
     client: {
         NEXT_PUBLIC_APP_URL: z.string().url(),
@@ -40,6 +42,7 @@ export const env = createEnv({
         EMAIL_USER: process.env.EMAIL_USER,
         EMAIL_PASS: process.env.EMAIL_PASS,
         EMAIL_HASH_SECRET: process.env.EMAIL_HASH_SECRET,
+        SENTRY_DSN: process.env.SENTRY_DSN,
     },
     skipValidation: !!process.env.SKIP_ENV_VALIDATION,
 })

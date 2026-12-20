@@ -29,7 +29,7 @@ export function setup() {
     smokeLogin();
 }
 
-export default function () {
+export default function main() {
     // ล้าง cookie ทุกรอบ ไม่งั้น cookie เก่าจะทำให้ check ผ่านทั้งที่ login รอบนี้พลาด
     const { ok, csrfRes, res, url } = login({ clearJar: true });
 
